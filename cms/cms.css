@@ -1,4 +1,4 @@
-/* CMS dashboard. Uses the site's tokens (colours, font, radius) from /assets/css/style.css */
+/* CMS dashboard. Uses the site's tokens (colours, font, radius) from /css/style.css */
 html:has(body.cms) { color-scheme: light; }
 body.cms { background: var(--paper); color: var(--text); min-height: 100vh; color-scheme: light; }
 .cms-shell { display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: 100vh; }

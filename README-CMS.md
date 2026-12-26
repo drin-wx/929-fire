@@ -1,10 +1,10 @@
 # 929 Article CMS – notes
 
 - Login: /login/  → Dashboard: /cms/  → Public articles: /a/?Rtz482 (random short code, list at /blog/)  · Short Link Converter links: /s/?Xk4829
-- Firebase config: assets/js/firebase-init.js (your config, unchanged). If your Realtime Database is not in the
+- Firebase config: js/firebase-init.js (your config, unchanged). If your Realtime Database is not in the
   default region, set DATABASE_URL in that file.
 - Accounts / password hashes: login/auth.js (passwords are stored only as SHA-256 hashes; see comment there for how to change).
-- Comments wait for approval; set AUTO_APPROVE_COMMENTS in assets/js/db.js to publish them immediately.
+- Comments wait for approval; set AUTO_APPROVE_COMMENTS in js/db.js to publish them immediately.
 - Article links: only the MM-DD-XXX number matters; the title part is for readability. Rewrites are included for
   Vercel (vercel.json), Netlify/Cloudflare Pages (_redirects) and Apache/cPanel (.htaccess). On any other host,
   404.html forwards article links to the article page, so links still open (the host may report status 404 first).

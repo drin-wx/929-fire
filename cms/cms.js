@@ -3,8 +3,8 @@ import {
   watchArticles, watchAllComments, watchAllRatings, createArticle, updateArticle, setArticleStatus,
   deleteArticle, setCommentStatus, deleteComment, summarize, manilaToday, formatDate, articleUrl, siteArticleUrl, siteShortUrl,
   createUrlShortLink, deleteShortLink, watchShortLinks, ensureArticleCodes
-} from "/assets/js/db.js";
-import { sanitizeHtml, escapeHtml as esc, safeUrl } from "/assets/js/sanitize.js";
+} from "/js/db.js";
+import { sanitizeHtml, escapeHtml as esc, safeUrl } from "/js/sanitize.js";
 
 /* ------------------------------ Access guard ------------------------------ */
 const user = currentUser();
@@ -26,7 +26,7 @@ let editorActive = false;
 const connBanner = $("#conn");
 const onErr = e => {
   connBanner.hidden = false;
-  connBanner.textContent = "Can't read from the database (" + (e && e.code ? e.code : "connection problem") + "). Check your Firebase rules and database URL in assets/js/firebase-init.js.";
+  connBanner.textContent = "Can't read from the database (" + (e && e.code ? e.code : "connection problem") + "). Check your Firebase rules and database URL in js/firebase-init.js.";
 };
 
 let coding = false;
@@ -636,7 +636,7 @@ function renderEditor(id, fresh) {
     btn.disabled = false; btn.textContent = existing ? "Save Changes" : "Publish Article";
     if (!ok) return;
     let saved = existing;
-    if (!saved) { const { getArticle } = await import("/assets/js/db.js"); saved = await getArticle(newId).catch(() => null); }
+    if (!saved) { const { getArticle } = await import("/js/db.js"); saved = await getArticle(newId).catch(() => null); }
     const liveUrl = esc(articleUrl(saved || newId));
     if (!existing && saved) { try { await navigator.clipboard.writeText(siteArticleUrl(saved)); } catch { /* clipboard blocked */ } }
     toast(existing ? `Changes saved. <a href="${liveUrl}" target="_blank" rel="noopener">View article</a>`

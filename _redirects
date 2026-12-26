@@ -1,2 +1,2 @@
 /a/*  /blog/article.html?short=:splat  200
-/go/*  /short-link.html?code=:splat  200
+/go/*  /s/?:splat  302

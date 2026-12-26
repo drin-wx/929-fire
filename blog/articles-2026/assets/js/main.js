@@ -1,7 +1,3 @@
-/* 929 FIRE AND RESCUE VOLUNTEER - RADIO COMMUNICATION INC.
-   Shared behaviour: responsive navigation, PH clock, modals, consent,
-   reveal-on-scroll and accessible interaction handling.
-   Lightweight, defensive and progressively enhanced. */
 (function () {
   "use strict";
 
@@ -16,11 +12,13 @@
 
   function safeFocus(element) {
     if (!element || typeof element.focus !== "function") return;
-    try { element.focus({ preventScroll: true }); }
-    catch (error) { element.focus(); }
+    try {
+      element.focus({ preventScroll: true });
+    } catch (error) {
+      element.focus();
+    }
   }
 
-  /* ---------- Mobile navigation ---------- */
   var navToggle = $(".nav-toggle");
   var nav = $("#site-nav");
 
@@ -53,15 +51,18 @@
     });
 
     var resizeFrame = 0;
-    win.addEventListener("resize", function () {
-      if (resizeFrame) win.cancelAnimationFrame(resizeFrame);
-      resizeFrame = win.requestAnimationFrame(function () {
-        if (win.innerWidth > 960) setNav(false);
-      });
-    }, { passive: true });
+    win.addEventListener(
+      "resize",
+      function () {
+        if (resizeFrame) win.cancelAnimationFrame(resizeFrame);
+        resizeFrame = win.requestAnimationFrame(function () {
+          if (win.innerWidth > 960) setNav(false);
+        });
+      },
+      { passive: true },
+    );
   }
 
-  /* ---------- Highlight current section in the menu ---------- */
   var sectionLinks = $$('.nav a[href^="#"]');
   if (sectionLinks.length && "IntersectionObserver" in win) {
     var sectionMap = Object.create(null);
@@ -70,14 +71,19 @@
       if (id) sectionMap[id] = link;
     });
 
-    var sectionObserver = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (!entry.isIntersecting) return;
-        sectionLinks.forEach(function (link) { link.classList.remove("is-active"); });
-        var activeLink = sectionMap[entry.target.id];
-        if (activeLink) activeLink.classList.add("is-active");
-      });
-    }, { rootMargin: "-42% 0px -48% 0px", threshold: 0 });
+    var sectionObserver = new IntersectionObserver(
+      function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          sectionLinks.forEach(function (link) {
+            link.classList.remove("is-active");
+          });
+          var activeLink = sectionMap[entry.target.id];
+          if (activeLink) activeLink.classList.add("is-active");
+        });
+      },
+      { rootMargin: "-42% 0px -48% 0px", threshold: 0 },
+    );
 
     Object.keys(sectionMap).forEach(function (id) {
       var section = doc.getElementById(id);
@@ -85,7 +91,6 @@
     });
   }
 
-  /* ---------- Philippine date and time ---------- */
   var dateElement = $("#ph-date");
   var timeElement = $("#ph-time");
   if (dateElement && timeElement && win.Intl && Intl.DateTimeFormat) {
@@ -95,14 +100,14 @@
         weekday: "long",
         year: "numeric",
         month: "long",
-        day: "numeric"
+        day: "numeric",
       });
       var timeFormatter = new Intl.DateTimeFormat("en-US", {
         timeZone: "Asia/Manila",
         hour: "2-digit",
         minute: "2-digit",
         second: "2-digit",
-        hour12: true
+        hour12: true,
       });
 
       var clockTimer = null;
@@ -126,12 +131,9 @@
         else startClock();
       });
       startClock();
-    } catch (error) {
-      /* Leave the static clock fallback visible if Intl/timezone is unavailable. */
-    }
+    } catch (error) {}
   }
 
-  /* ---------- Accessible modals ---------- */
   var lastFocusedElement = null;
   var activeModal = null;
   var focusableSelector =
@@ -217,15 +219,13 @@
     }
   });
 
-  /* Open legal dialogs directly from a supported hash. */
   var hashModals = {
     "#privacy": "modal-privacy",
     "#terms": "modal-terms",
-    "#cookie-policy": "modal-cookie"
+    "#cookie-policy": "modal-cookie",
   };
   if (hashModals[win.location.hash]) openModal(hashModals[win.location.hash]);
 
-  /* ---------- Copy-to-clipboard ---------- */
   $$("[data-copy]").forEach(function (button) {
     button.addEventListener("click", function () {
       var value = button.getAttribute("data-copy");
@@ -242,10 +242,15 @@
       }
 
       if (navigator.clipboard && navigator.clipboard.writeText && win.isSecureContext) {
-        navigator.clipboard.writeText(value).then(showCopied).catch(function () {
-          button.textContent = "Copy unavailable";
-          win.setTimeout(function () { button.textContent = originalText; }, 1500);
-        });
+        navigator.clipboard
+          .writeText(value)
+          .then(showCopied)
+          .catch(function () {
+            button.textContent = "Copy unavailable";
+            win.setTimeout(function () {
+              button.textContent = originalText;
+            }, 1500);
+          });
       } else {
         var helper = doc.createElement("textarea");
         helper.value = value;
@@ -255,18 +260,23 @@
         doc.body.appendChild(helper);
         helper.select();
         var copied = false;
-        try { copied = doc.execCommand("copy"); } catch (error) { copied = false; }
+        try {
+          copied = doc.execCommand("copy");
+        } catch (error) {
+          copied = false;
+        }
         helper.remove();
         if (copied) showCopied();
         else {
           button.textContent = "Copy unavailable";
-          win.setTimeout(function () { button.textContent = originalText; }, 1500);
+          win.setTimeout(function () {
+            button.textContent = originalText;
+          }, 1500);
         }
       }
     });
   });
 
-  /* ---------- Show / hide password ---------- */
   var passwordToggle = $(".toggle-pass");
   if (passwordToggle) {
     passwordToggle.addEventListener("click", function () {
@@ -279,7 +289,6 @@
     });
   }
 
-  /* ---------- Cookie consent ---------- */
   var consentKey = "929_cookie_consent";
   var cookieBanner = $("#cookie-banner");
   function readConsent() {
@@ -292,13 +301,14 @@
   }
   function saveConsent(choice) {
     try {
-      win.localStorage.setItem(consentKey, JSON.stringify({
-        choice: choice,
-        date: new Date().toISOString()
-      }));
-    } catch (error) {
-      /* Consent UI still works when storage is blocked. */
-    }
+      win.localStorage.setItem(
+        consentKey,
+        JSON.stringify({
+          choice: choice,
+          date: new Date().toISOString(),
+        }),
+      );
+    } catch (error) {}
   }
   function hideCookieBanner() {
     if (!cookieBanner || cookieBanner.hidden) return;
@@ -326,7 +336,6 @@
     });
   }
 
-  /* ---------- Login form (server endpoint is optional) ---------- */
   var loginForm = $("#login-form");
   if (loginForm) {
     loginForm.addEventListener("submit", function (event) {
@@ -346,23 +355,27 @@
     });
   }
 
-  /* ---------- Reveal on scroll ---------- */
   var revealElements = $$(".reveal");
   if (revealElements.length) {
     if ("IntersectionObserver" in win) {
-      var revealObserver = new IntersectionObserver(function (entries, observer) {
-        entries.forEach(function (entry) {
-          if (!entry.isIntersecting) return;
-          entry.target.classList.add("in");
-          observer.unobserve(entry.target);
-        });
-      }, { threshold: 0.12, rootMargin: "0px 0px -32px 0px" });
+      var revealObserver = new IntersectionObserver(
+        function (entries, observer) {
+          entries.forEach(function (entry) {
+            if (!entry.isIntersecting) return;
+            entry.target.classList.add("in");
+            observer.unobserve(entry.target);
+          });
+        },
+        { threshold: 0.12, rootMargin: "0px 0px -32px 0px" },
+      );
 
       revealElements.forEach(function (element) {
         revealObserver.observe(element);
       });
     } else {
-      revealElements.forEach(function (element) { element.classList.add("in"); });
+      revealElements.forEach(function (element) {
+        element.classList.add("in");
+      });
     }
   }
 })();

@@ -1,4 +1,4 @@
-/* Login page extras. Base card/field styles come from /assets/css/style.css */
+/* Login page extras. Base card/field styles come from /css/style.css */
 .auth { position: relative; overflow: hidden; }
 .auth .wrap { display: grid; grid-template-columns: 1.05fr .95fr; align-items: center; gap: clamp(28px, 6vw, 84px); justify-content: initial; }
 .auth-intro { color: #fff; }
