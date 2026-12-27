@@ -227,13 +227,8 @@ export function watchShortLinks(cb, onError) {
   );
 }
 
-export async function createUrlShortLink(url, { createdBy, createdByUid } = {}) {
-  return claimCode({
-    type: "url",
-    url: clip(url, 2000),
-    createdAt: Date.now(),
-    ...(createdByUid ? { createdBy: clip(createdBy, 120), createdByUid } : {}),
-  });
+export async function createUrlShortLink(url) {
+  return claimCode({ type: "url", url: clip(url, 2000), createdAt: Date.now() });
 }
 export const deleteShortLink = (code) => update(ref(db), { [`shortlinks/${code}`]: null });
 
