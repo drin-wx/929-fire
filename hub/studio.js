@@ -259,8 +259,18 @@ function paginate(w, h) {
   };
   content().forEach(place);
 }
+function fitPreview(width) {
+  const pages = $("#pages");
+  if (!pages) return;
+  const stage = pages.parentElement;
+  const style = getComputedStyle(stage);
+  const room = stage.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  pages.style.zoom = width ? Math.min(1, room / width) : 1;
+}
+
 async function shots() {
   await document.fonts.ready;
+  $("#pages").style.zoom = 1;
   const out = [];
   for (const p of $("#pages").children) out.push(await html2canvas(p, { scale: 2, backgroundColor: "#fff" }));
   return out;
@@ -287,7 +297,17 @@ function preview() {
     const [a, b] = SIZES[doc.size];
     return doc.orientation === "Portrait" ? [a, b] : [b, a];
   };
-  const draw = () => paginate(...dims());
+  const draw = () => {
+    const [width, height] = dims();
+    fitPreview();
+    paginate(width, height);
+    fitPreview(width);
+  };
+  const refit = () => {
+    if (!$("#pages")) return removeEventListener("resize", refit);
+    fitPreview(dims()[0]);
+  };
+  addEventListener("resize", refit);
   const save = () => {
     const { id, ...d } = doc;
     return set(ref(db, `hub/documents/${id}`), { ...d, updatedAt: Date.now() });
@@ -366,6 +386,7 @@ function preview() {
         } catch (x) {
           $("#note").textContent = "Failed: " + x.message;
         }
+        fitPreview(dims()[0]);
         b.disabled = false;
       }),
   );
@@ -418,6 +439,38 @@ const NAMES = {
 };
 const defaults = () => Object.fromEntries(Object.entries(TOOLS).map(([k, v]) => [k, v[2]]));
 
+function soften(context, amount) {
+  const scale = 1 / (1 + amount / 2);
+  const small = Object.assign(document.createElement("canvas"), {
+    width: Math.max(1, Math.round(W * scale)),
+    height: Math.max(1, Math.round(H * scale)),
+  });
+  small.getContext("2d").drawImage(context.canvas, 0, 0, small.width, small.height);
+  context.clearRect(0, 0, W, H);
+  context.imageSmoothingQuality = "high";
+  context.drawImage(small, 0, 0, W, H);
+}
+
+function adjustPixels(context, p) {
+  if (+p.blur) soften(context, +p.blur);
+  const brightness = p.brightness / 100;
+  const contrast = p.contrast / 100;
+  const saturation = (p.saturation / 100) * (1 - p.grayscale / 100);
+  if (brightness === 1 && contrast === 1 && saturation === 1) return;
+  const image = context.getImageData(0, 0, W, H);
+  const d = image.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const r = (d[i] * brightness - 127.5) * contrast + 127.5;
+    const g = (d[i + 1] * brightness - 127.5) * contrast + 127.5;
+    const b = (d[i + 2] * brightness - 127.5) * contrast + 127.5;
+    const grey = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    d[i] = grey + (r - grey) * saturation;
+    d[i + 1] = grey + (g - grey) * saturation;
+    d[i + 2] = grey + (b - grey) * saturation;
+  }
+  context.putImageData(image, 0, 0);
+}
+
 function paint(p, canvas) {
   const x = canvas.getContext("2d");
   const { img } = p;
@@ -430,9 +483,13 @@ function paint(p, canvas) {
   x.save();
   x.translate(W / 2 + +p.panX, H / 2 + +p.panY);
   x.rotate((p.rotate * Math.PI) / 180);
-  x.filter = `brightness(${p.brightness}%) contrast(${p.contrast}%) saturate(${p.saturation}%) grayscale(${p.grayscale}%) blur(${p.blur}px)`;
+  const supportsFilter = "filter" in x;
+  if (supportsFilter) {
+    x.filter = `brightness(${p.brightness}%) contrast(${p.contrast}%) saturate(${p.saturation}%) grayscale(${p.grayscale}%) blur(${p.blur}px)`;
+  }
   x.drawImage(img, sx, sy, sw, sh, (-sw * k) / 2, (-sh * k) / 2, sw * k, sh * k);
   x.restore();
+  if (!supportsFilter) adjustPixels(x, p);
   const position = POSITIONS[p.logo];
   if (!position || !logo.width) return;
   const [fx, fy] = position;

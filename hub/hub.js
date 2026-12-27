@@ -96,6 +96,17 @@ const parseField = (spec) => {
 const statusClass = (status) =>
   status === "Active" ? "pill-green" : status === "Call of Attention" ? "pill-amber" : "pill-grey";
 
+function labelTables() {
+  $$("table", view).forEach((table) => {
+    const headings = $$("th", table).map((th) => th.textContent);
+    $$("tr", table).forEach((tr) =>
+      $$("td", tr).forEach(
+        (td, i) => td.dataset.label !== headings[i] && (td.dataset.label = headings[i] || ""),
+      ),
+    );
+  });
+}
+
 function renderNav() {
   $("#nav").innerHTML = Object.entries(NAV)
     .map(
@@ -462,7 +473,15 @@ export function start(user, role) {
   state.user = user;
   state.role = role;
   theme();
-  if (pref("rail") === "1") document.body.classList.add("rail-collapsed");
+  const tabletWidth = matchMedia("(min-width: 901px) and (max-width: 1180px)").matches;
+  if (pref("rail") === "1" || (pref("rail") === null && tabletWidth)) {
+    document.body.classList.add("rail-collapsed");
+  }
+  new MutationObserver(labelTables).observe(view, { childList: true, subtree: true });
+  const fitKeyboard = () => {
+    document.documentElement.style.setProperty("--visible-height", `${window.visualViewport.height}px`);
+  };
+  window.visualViewport?.addEventListener("resize", fitKeyboard);
   scrim.onclick = closeDrawer;
   rail.addEventListener("click", (event) => event.target.closest("a") && closeDrawer());
   document.addEventListener("keydown", (event) => event.key === "Escape" && closeDrawer());

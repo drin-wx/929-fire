@@ -15,7 +15,7 @@ function say(text) {
 if (location.search.includes("denied")) say(DENIED);
 
 currentUser().then(async (user) => {
-  if (user && !submitting && (await roleOf(user).catch(() => null))) location.replace("/hub/");
+  if (user && !submitting && (await roleOf(user).catch(() => null))) location.replace("/hub");
 });
 
 document.getElementById("toggle-pass").onclick = (event) => {
@@ -39,7 +39,7 @@ form.onsubmit = async (event) => {
       await logout();
       throw { code: "denied" };
     }
-    location.replace("/hub/");
+    location.replace("/hub");
   } catch (error) {
     const messages = {
       denied: DENIED,

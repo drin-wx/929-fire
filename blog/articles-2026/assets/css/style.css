@@ -2438,3 +2438,13 @@ button:focus-visible {
     background-position: 45.255px 0;
   }
 }
+
+@media (max-width: 360px) {
+  .cookie__actions {
+    flex-wrap: wrap;
+  }
+
+  .cookie__actions .btn {
+    flex: 1 1 100%;
+  }
+}
