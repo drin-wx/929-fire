@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>929 HUB | 929 FIRE AND RESCUE VOLUNTEER - RADIO COMMUNICATION INC.</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0b1a33">
+  <link rel="icon" type="image/png" href="/assets/img/logo-192.png">
+  <link rel="apple-touch-icon" href="/assets/img/header-344.png">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/hub/hub.css">
+</head>
+<body class="hub">
+  <div class="hub-boot" id="boot"><span class="spinner"></span><p id="boot-text">Opening 929 HUB…</p></div>
+  <div class="hub-shell" id="shell" hidden>
+    <div class="hub-scrim" id="scrim" hidden></div>
+    <aside class="hub-side" id="side" aria-label="929 HUB navigation">
+      <a class="hub-brand" href="/hub/dashboard" data-link>
+        <img src="/assets/img/logo-192.png" alt="929 logo" width="46" height="46">
+        <span><strong>929 HUB</strong><small>Save Lives and Properties</small></span>
+      </a>
+      <nav class="hub-nav" id="hub-nav"></nav>
+      <div class="hub-side__foot">
+        <a href="/">Back to Website</a>
+        <button type="button" data-logout>Logout</button>
+      </div>
+    </aside>
+    <div class="hub-main">
+      <header class="hub-top">
+        <button class="hub-burger" id="burger" type="button" aria-controls="side" aria-expanded="false" aria-label="Open menu"><span></span></button>
+        <strong class="hub-title" id="page-title">Overview</strong>
+        <div class="hub-clock" title="Philippine Standard Time"><b>PHST</b><time id="clock">--:--:--</time></div>
+        <button class="hub-account" id="account-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="account-panel">
+          <img src="/assets/img/logo-192.png" alt="" width="36" height="36">
+          <span><strong id="u-name"></strong><small id="u-email"></small></span>
+          <svg class="gear" viewBox="0 0 24 24" aria-label="Settings"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.100 17l.1-.1a1.7 1.7 0 0 0 .3-1.900 1.7 1.7 0 0 0-1.600-1H2.800v-4H3a1.7 1.7 0 0 0 1.600-1.100 1.7 1.7 0 0 0-.3-1.900L4.200 7 7 4.200l.1.1a1.7 1.7 0 0 0 1.900.3H9a1.7 1.7 0 0 0 1-1.600V2.800h4V3a1.7 1.7 0 0 0 1 1.600 1.7 1.7 0 0 0 1.900-.3l.1-.1L19.800 7l-.1.1a1.7 1.7 0 0 0-.3 1.900V9a1.7 1.7 0 0 0 1.600 1h.2v4H21a1.7 1.7 0 0 0-1.600 1z"/></svg>
+        </button>
+        <div class="hub-panel" id="account-panel" role="dialog" aria-label="Account settings" hidden></div>
+      </header>
+      <main class="hub-view" id="view" tabindex="-1"></main>
+    </div>
+  </div>
+  <dialog class="hub-dialog" id="confirm"><form method="dialog"><h2 id="confirm-title"></h2><p id="confirm-text"></p>
+    <div class="row end"><button class="hbtn" value="cancel">Cancel</button><button class="hbtn hbtn--red" value="ok" id="confirm-ok">Confirm</button></div></form></dialog>
+  <div class="hub-toasts" id="toasts" role="status" aria-live="polite"></div>
+  <script type="module" src="/hub/js/app.js"></script>
+</body>
+</html>

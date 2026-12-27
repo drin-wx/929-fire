@@ -1,75 +1,100 @@
-// Client-side login for the five predefined CMS accounts (no Firebase Authentication).
-//
-// Passwords are NOT stored here. Each account keeps only a salted SHA-256 hash, so the
-// plain-text password never appears in the source. To change a password or add an account:
-//   hash = SHA-256( "929fire-cms|" + email.toLowerCase() + "|" + password )   (hex)
-// e.g. in a terminal:  printf '%s' '929fire-cms|name@929fire.org|NewPassword' | sha256sum
-//
-// IMPORTANT: everything in this file is visible to anyone who views the page source, so
-// this is a convenience gate for a small team, not strong security (see README-CMS.md).
-export const ACCOUNTS = [
-  { email: "drin.wx@929fire.org",  name: "@drin.wx_admin",            avatar: "/assets/img/drin.webp",
-    hash: "6d190cd329d1fc8216bea1ae363f8dc52c0e32f8fb7ef0b544627036a0113c85" },
-  { email: "alpasan@929fire.org",  name: "Aliant Anthony M. Alpasan", avatar: "/assets/img/logo-192.png",
-    hash: "22c95191cd6d25c121e58ee11a72e30a817831b4d07b5b2b1d882fb939de4fa2" },
-  { email: "andaluz@929fire.org",  name: "Andaluz",                   avatar: "/assets/img/logo-192.png",
-    hash: "fabd2f599acd84917e492c786d5f48564ade15c680f96fbde9387f01865bf6b5" },
-  { email: "members@929fire.org",  name: "929 Members",               avatar: "/assets/img/logo-192.png",
-    hash: "009b7123b99319f0c9093b82b73f3997a9a5fee520f94e7167d39923017d6fb0" },
-  { email: "officers@929fire.org", name: "929 Officers",              avatar: "/assets/img/logo-192.png",
-    hash: "3aa6914fb008aeebe5688a7b8f94d1ed22f7f5b12dcc09d29cb46bd270f8453a" }
-];
+// Sign-in through Firebase Authentication. No passwords or password hashes are stored in this site;
+// Firebase verifies them on its servers, and database rules decide what each account may read.
+import { app, DATABASE_URL } from "/js/firebase-init.js";
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, updatePassword,
+  reauthenticateWithCredential, EmailAuthProvider } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getDatabase, ref, get } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
-const SESSION_KEY = "929_cms_session";
+export const auth = getAuth(app);
+export const db = DATABASE_URL ? getDatabase(app, DATABASE_URL) : getDatabase(app);
+
+const SESSION_KEY = "929_hub_session";   // only the sign-in time
 const LOCK_KEY = "929_cms_lock";
+const RETURNING_KEY = "929_hub_returning";
+const KNOWN_KEY = "929_hub_known";       // hashes of emails that have signed in on THIS device
 const SESSION_HOURS = 8;
 const MAX_ATTEMPTS = 5;
 const LOCK_SECONDS = 60;
 
+const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
+const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ } };
+const drop = (k) => { try { localStorage.removeItem(k); } catch { /* ignore */ } };
+
 async function sha256(text) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, "0")).join("");
+  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-const read = k => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
-const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ } };
+export const isReturning = () => read(RETURNING_KEY) === true;
+
+// Recognition is limited to accounts that already proved themselves on this device,
+// so a stranger typing addresses learns nothing about which accounts exist.
+export async function isKnownHere(email) {
+  const e = String(email || "").trim().toLowerCase();
+  return !!e && (read(KNOWN_KEY) || []).includes(await sha256(e));
+}
 
 export function lockRemaining() {
   const l = read(LOCK_KEY);
   return l && l.until > Date.now() ? Math.ceil((l.until - Date.now()) / 1000) : 0;
 }
 
-// Resolves to { ok: true, user } or { ok: false, reason, wait? }
-export async function login(email, password) {
-  const wait = lockRemaining();
-  if (wait) return { ok: false, reason: "locked", wait };
+async function profileOf(user) {
+  const snap = await get(ref(db, `hubUsers/${user.uid}`));
+  return snap.exists() ? { uid: user.uid, ...snap.val() } : null;
+}
 
+function fail() {
+  const l = read(LOCK_KEY) || { fails: 0, until: 0 };
+  l.fails = (l.until && l.until <= Date.now() ? 0 : l.fails) + 1;
+  if (l.fails >= MAX_ATTEMPTS) { l.until = Date.now() + LOCK_SECONDS * 1000; l.fails = 0; }
+  write(LOCK_KEY, l);
+  return l.until > Date.now() ? { ok: false, reason: "locked" } : { ok: false, reason: "invalid" };
+}
+
+// Resolves to { ok: true, user } or { ok: false, reason: "invalid" | "locked" | "network" | "setup" }
+export async function login(email, password, onStage = () => {}) {
+  if (lockRemaining()) return { ok: false, reason: "locked" };
   const e = String(email || "").trim().toLowerCase();
-  let match = null;
-  if (e && password) {
-    const h = await sha256(`929fire-cms|${e}|${password}`);
-    match = ACCOUNTS.find(a => a.email === e && a.hash === h) || null;
+  if (!e || !password) return { ok: false, reason: "invalid" };
+  try {
+    onStage(20, "Verifying credentials…");
+    const cred = await signInWithEmailAndPassword(auth, e, password);
+    onStage(65, "Checking authorization…");
+    const user = await profileOf(cred.user);
+    if (!user) { await signOut(auth); return fail(); }
+    drop(LOCK_KEY);
+    write(SESSION_KEY, { at: Date.now() });
+    write(RETURNING_KEY, true);
+    const known = read(KNOWN_KEY) || [], h = await sha256(e);
+    if (!known.includes(h)) write(KNOWN_KEY, [...known, h]);
+    return { ok: true, user };
+  } catch (err) {
+    const code = (err && err.code) || "";
+    if (code === "auth/network-request-failed") return { ok: false, reason: "network" };
+    if (code === "auth/too-many-requests") return { ok: false, reason: "locked" };
+    if (/operation-not-allowed|configuration-not-found|api-key/.test(code) || /permission.denied/i.test(err.message)) return { ok: false, reason: "setup" };
+    return fail();
   }
-  if (!match) {
-    const l = read(LOCK_KEY) || { fails: 0, until: 0 };
-    l.fails = (l.until && l.until <= Date.now() ? 0 : l.fails) + 1;
-    if (l.fails >= MAX_ATTEMPTS) { l.until = Date.now() + LOCK_SECONDS * 1000; l.fails = 0; }
-    write(LOCK_KEY, l);
-    return l.until > Date.now() ? { ok: false, reason: "locked", wait: LOCK_SECONDS } : { ok: false, reason: "invalid" };
-  }
-  try { localStorage.removeItem(LOCK_KEY); } catch { /* ignore */ }
-  const user = { email: match.email, name: match.name, avatar: match.avatar };
-  write(SESSION_KEY, { ...user, exp: Date.now() + SESSION_HOURS * 3600 * 1000 });
-  return { ok: true, user };
 }
 
-export function currentUser() {
+export async function currentUser() {
+  await new Promise((resolve) => { const stop = onAuthStateChanged(auth, () => { stop(); resolve(); }); });
+  if (!auth.currentUser) return null;
   const s = read(SESSION_KEY);
-  if (!s || s.exp < Date.now()) return null;
-  const acc = ACCOUNTS.find(a => a.email === s.email);
-  return acc ? { email: acc.email, name: acc.name, avatar: acc.avatar } : null;
+  if (!s || s.at + SESSION_HOURS * 3600 * 1000 < Date.now()) { await logout(); return null; }
+  return profileOf(auth.currentUser).catch(() => null);
 }
 
-export function logout() {
-  try { localStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
+export const onSignedOut = (fn) => onAuthStateChanged(auth, (u) => { if (!u) fn(); });
+
+export async function changePassword(current, next) {
+  const user = auth.currentUser;
+  await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, current));
+  await updatePassword(user, next);
+}
+
+export async function logout() {
+  drop(SESSION_KEY);
+  await signOut(auth).catch(() => {});
 }

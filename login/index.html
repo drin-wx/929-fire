@@ -3,13 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Login | 929 FIRE AND RESCUE VOLUNTEER - RADIO COMMUNICATION INC.</title>
-  <meta name="description" content="Sign in to the 929 content management portal.">
+  <title>929 HUB Portal | 929 FIRE AND RESCUE VOLUNTEER - RADIO COMMUNICATION INC.</title>
+  <meta name="description" content="929 HUB Portal for authorized personnel.">
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#0c0c0e">
   <link rel="icon" type="image/png" href="/assets/img/logo-192.png">
   <link rel="apple-touch-icon" href="/assets/img/header-344.png">
   <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/nav.css">
   <link rel="stylesheet" href="/login/login.css">
   <script>document.documentElement.classList.add("js");</script>
 </head>
@@ -37,32 +38,36 @@
         <a href="/#about">About</a>
         <a href="/#volunteer">Volunteer</a>
         <a href="/#contact">Contact</a>
-        <a class="nav__login is-active" href="/login/" aria-current="page">Login</a>
+        <a class="nav__login" href="/app"
+            ><svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="7" y="2" width="10" height="20" rx="2.5" />
+              <path d="M11 18h2" /></svg
+            >App</a
+          >
       </nav>
     </div>
   </header>
 
   <main id="top">
     <section class="auth">
+      <span class="auth__glow auth__glow--red" aria-hidden="true"></span>
+      <span class="auth__glow auth__glow--blue" aria-hidden="true"></span>
       <div class="wrap">
         <div class="auth-intro">
-          <span class="eyebrow">Authorized personnel</span>
-          <h1>929 <em>Content</em> Portal</h1>
-          <p>Sign in to publish articles, manage photo galleries, review visitor comments and monitor article ratings.</p>
-          <ul>
-            <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Publish and edit articles</li>
-            <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Moderate comments</li>
-            <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Track star ratings</li>
-          </ul>
+          <span class="eyebrow">Secure access</span>
+          <h1>929 <em>HUB</em> Portal</h1>
+          <h2>Authorized Personnel</h2>
+          <p>This portal is exclusively accessible to authorized officers and registered members of the 929 organization. It provides a centralized and access-controlled environment for managing administrative operations, organizational records, and confidential member information.</p>
         </div>
         <div class="auth-card">
           <img class="logo" src="/assets/img/logo-192.png" alt="929 FIRE AND RESCUE VOLUNTEER - RADIO COMMUNICATION INC. logo" width="84" height="84">
-          <h1>Welcome back</h1>
-          <p class="sub">Sign in with your 929 account</p>
+          <h1 id="form-title">Log In to Your Account</h1>
+          <p class="sub" id="form-sub">Log in with your 929 account.</p>
           <form id="login-form" novalidate>
             <div class="field">
-              <label for="email">Email</label>
-              <div class="control"><input id="email" name="email" type="email" autocomplete="username" placeholder="name@929fire.org" required autofocus></div>
+              <label for="email">Email address</label>
+              <div class="control"><input id="email" name="email" type="email" autocomplete="username" placeholder="name@929fire.org" required></div>
+              <p class="email-hint" id="email-hint" role="status">✓ Recognized authorized account</p>
             </div>
             <div class="field">
               <label for="password">Password</label>
@@ -72,9 +77,17 @@
               </div>
             </div>
             <p class="form-msg form-msg--err" id="login-msg" role="alert"></p>
-            <button class="btn btn--primary" type="submit">Sign In</button>
+            <button class="btn btn--primary" type="submit">Log In</button>
           </form>
-          <a class="auth-back" href="/">← Back to website</a>
+          <p class="auth-help">Forgot your password? Please <a href="/#contact">Contact Us</a> for assistance.</p>
+          <a class="auth-back" href="/">← Back to Website</a>
+          <div class="auth-progress" id="auth-progress" role="status" aria-live="polite" hidden>
+            <div class="auth-progress__dial">
+              <svg viewBox="0 0 36 36" aria-hidden="true"><circle class="bg" cx="18" cy="18" r="15.915"/><circle id="auth-ring" cx="18" cy="18" r="15.915"/></svg>
+              <b id="auth-pct">0%</b>
+            </div>
+            <p id="auth-stage"></p>
+          </div>
         </div>
       </div>
     </section>
