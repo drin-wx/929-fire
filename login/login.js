@@ -1,4 +1,4 @@
-import { login, logout, currentUser, roleOf } from "./auth.js";
+import { login, logout, currentUser, storedRole, validRole } from "./auth.js";
 
 const form = document.getElementById("login-form");
 const message = document.getElementById("login-msg");
@@ -12,10 +12,30 @@ function say(text) {
   message.classList.toggle("is-shown", Boolean(text));
 }
 
+// Tells the account owner exactly what the administrator has to add in Firebase.
+function deniedText(user, role) {
+  const found = role === null ? "none" : JSON.stringify(role);
+  return `${DENIED}\n\nAccount: ${user.email}\nUID: ${user.uid}\nRole found: ${found}\n` +
+    `Needed: hubRoles/${user.uid} = "admin" or "user"`;
+}
+
+message.style.whiteSpace = "pre-line";
+message.style.overflowWrap = "anywhere";
+
 if (location.search.includes("denied")) say(DENIED);
 
 currentUser().then(async (user) => {
-  if (user && !submitting && (await roleOf(user).catch(() => null))) location.replace("/hub");
+  if (!user || submitting) return;
+  let role;
+  try {
+    role = await storedRole(user);
+  } catch {
+    return;
+  }
+  if (submitting) return;
+  if (validRole(role)) return location.replace("/hub");
+  say(deniedText(user, role));
+  await logout();
 });
 
 document.getElementById("toggle-pass").onclick = (event) => {
@@ -35,14 +55,15 @@ form.onsubmit = async (event) => {
   say("");
   try {
     const { user } = await login(email, password.value);
-    if (!(await roleOf(user))) {
+    const role = await storedRole(user);
+    if (!validRole(role)) {
       await logout();
-      throw { code: "denied" };
+      throw { code: "denied", text: deniedText(user, role) };
     }
     location.replace("/hub");
   } catch (error) {
     const messages = {
-      denied: DENIED,
+      denied: error.text,
       "auth/too-many-requests": "Too many attempts. Please try again later.",
       "auth/network-request-failed": "No connection. Please try again.",
       "auth/invalid-credential": "Incorrect email or password.",

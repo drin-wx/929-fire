@@ -1,4 +1,4 @@
-import { currentUser, roleOf, logout } from "/login/auth.js";
+import { currentUser, roleOf } from "/login/auth.js";
 
 const user = await currentUser();
 if (!user) {
@@ -7,7 +7,6 @@ if (!user) {
   try {
     const role = await roleOf(user);
     if (!role) {
-      await logout();
       location.replace("/login/?denied");
     } else {
       (await import("/hub/hub.js")).start(user, role);

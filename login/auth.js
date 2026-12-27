@@ -25,10 +25,11 @@ export function logout() {
   return signOut(auth);
 }
 
-export async function roleOf(user) {
-  const role = (await get(ref(db, `hubRoles/${user.uid}`))).val();
-  return role === "admin" || role === "user" ? role : null;
-}
+export const storedRole = async (user) => (await get(ref(db, `hubRoles/${user.uid}`))).val();
+
+export const validRole = (role) => (role === "admin" || role === "user" ? role : null);
+
+export const roleOf = async (user) => validRole(await storedRole(user));
 
 export const currentUser = () =>
   new Promise((done) => {
