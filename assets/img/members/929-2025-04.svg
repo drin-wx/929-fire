@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="Placeholder illustration, not an actual photograph">
-<style>.b{animation:b 4s ease-in-out infinite;transform-origin:100px 190px}.e{animation:e 4.5s infinite;transform-origin:100px 92px}.r{animation:r 3s ease-in-out infinite}
-@keyframes b{50%{transform:translateY(-3px)}}@keyframes e{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}@keyframes r{50%{opacity:.35}}
-@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>
-<rect width="200" height="200" fill="#e8ecf3"/><circle class="r" cx="100" cy="100" r="86" fill="none" stroke="#ee1c14" stroke-width="3"/>
-<g class="b"><path fill="#14213d" d="M38 200c4-42 30-60 62-60s58 18 62 60z"/><rect x="86" y="118" width="28" height="30" rx="12" fill="#d9a47c"/>
-<circle cx="100" cy="90" r="36" fill="#e8b78e"/><path fill="#14213d" d="M65 87c-3-28 14-42 35-42s39 14 35 42l-6-17c-20 5-39 2-52-5z"/><g class="e" fill="#1c1c21"><circle cx="87" cy="92" r="4"/><circle cx="113" cy="92" r="4"/></g>
-<path d="M89 108q11 8 22 0" fill="none" stroke="#1c1c21" stroke-width="3" stroke-linecap="round"/></g></svg>
