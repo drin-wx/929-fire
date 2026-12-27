@@ -4,12 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Login | 929 FIRE AND RESCUE VOLUNTEER - RADIO COMMUNICATION INC.</title>
-  <meta name="description" content="Sign in to the 929 929 Hub.">
+  <meta name="description" content="Sign in to the 929 Hub.">
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#0c0c0e">
   <link rel="icon" type="image/png" href="/assets/img/logo-192.png">
   <link rel="apple-touch-icon" href="/assets/img/header-344.png">
   <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/nav.css">
   <link rel="stylesheet" href="/login/login.css">
   <script>document.documentElement.classList.add("js");</script>
 </head>
@@ -34,11 +35,16 @@
         <span></span>
       </button>
       <nav class="nav" id="site-nav" aria-label="Main navigation">
-        <a href="/#about">About</a>
-        <a href="/#volunteer">Volunteer</a>
-        <a href="/#contact">Contact</a>
-        <a class="nav__login is-active" href="/login/" aria-current="page">Login</a>
-      </nav>
+          <a href="/#about">About</a>
+          <a href="/#volunteer">Volunteer</a>
+          <a href="/#contact">Contact</a>
+          <a class="nav__login" href="/app"
+            ><svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="7" y="2" width="10" height="20" rx="2.5" />
+              <path d="M11 18h2" /></svg
+            >App</a
+          >
+        </nav>
     </div>
   </header>
 
@@ -53,7 +59,7 @@
         </div>
         <div class="auth-card">
           <img class="logo" src="/assets/img/logo-192.png" alt="929 FIRE AND RESCUE VOLUNTEER - RADIO COMMUNICATION INC. logo" width="84" height="84">
-          <h1>Welcome back</h1>
+          <h2>Welcome back</h2>
           <p class="sub">Sign in to continue to your 929 Hub dashboard.</p>
           <form id="login-form" novalidate>
             <div class="field">

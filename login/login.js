@@ -1,17 +1,59 @@
-import { login, currentUser } from "./auth.js";
-const form = document.getElementById("login-form"), msg = document.getElementById("login-msg");
-const btn = form.querySelector("button[type=submit]"), pass = document.getElementById("password");
-currentUser().then(u => u && location.replace("/cms/"));
-document.getElementById("toggle-pass").onclick = e => {
-  const show = pass.type === "password";
-  pass.type = show ? "text" : "password"; e.target.textContent = show ? "Hide" : "Show";
+import { login, logout, currentUser, roleOf } from "./auth.js";
+
+const form = document.getElementById("login-form");
+const message = document.getElementById("login-msg");
+const button = form.querySelector("button[type=submit]");
+const password = document.getElementById("password");
+const DENIED = "This account has not been given access to 929 Hub. Please contact an administrator.";
+let submitting = false;
+
+function say(text) {
+  message.textContent = text;
+  message.classList.toggle("is-shown", Boolean(text));
+}
+
+if (location.search.includes("denied")) say(DENIED);
+
+currentUser().then(async (user) => {
+  if (user && !submitting && (await roleOf(user).catch(() => null))) location.replace("/hub/");
+});
+
+document.getElementById("toggle-pass").onclick = (event) => {
+  const show = password.type === "password";
+  password.type = show ? "text" : "password";
+  event.target.textContent = show ? "Hide" : "Show";
+  event.target.setAttribute("aria-pressed", String(show));
 };
-form.onsubmit = async e => {
-  e.preventDefault(); btn.disabled = true; btn.textContent = "Signing in…"; msg.classList.remove("is-shown");
-  try { await login(form.elements.email.value, pass.value); location.replace("/cms/"); }
-  catch (err) {
-    msg.textContent = err.code === "auth/too-many-requests" ? "Too many attempts. Please try again later."
-      : err.code === "auth/network-request-failed" ? "No connection. Please try again." : "Incorrect email or password.";
-    msg.classList.add("is-shown"); btn.disabled = false; btn.textContent = "Sign In";
+
+form.onsubmit = async (event) => {
+  event.preventDefault();
+  const email = form.elements.email.value.trim();
+  if (!email || !password.value) return say("Enter your email address and password.");
+  submitting = true;
+  button.disabled = true;
+  button.textContent = "Signing in…";
+  say("");
+  try {
+    const { user } = await login(email, password.value);
+    if (!(await roleOf(user))) {
+      await logout();
+      throw { code: "denied" };
+    }
+    location.replace("/hub/");
+  } catch (error) {
+    const messages = {
+      denied: DENIED,
+      "auth/too-many-requests": "Too many attempts. Please try again later.",
+      "auth/network-request-failed": "No connection. Please try again.",
+      "auth/invalid-credential": "Incorrect email or password.",
+      "auth/invalid-email": "Enter a valid email address.",
+      "auth/user-disabled": "Incorrect email or password.",
+      "auth/user-not-found": "Incorrect email or password.",
+      "auth/wrong-password": "Incorrect email or password.",
+    };
+    say(messages[error.code] || "Sign-in failed. Please try again.");
+    button.disabled = false;
+    button.textContent = "Sign In";
+    submitting = false;
   }
 };

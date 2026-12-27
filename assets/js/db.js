@@ -11,7 +11,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
 export const CONFIG = {
-  // true  = visitor comments show immediately; false = they wait for approval in the CMS.
+  // true  = visitor comments show immediately; false = they wait for approval in the Hub.
   AUTO_APPROVE_COMMENTS: false,
   COMMENT_COOLDOWN_MS: 30 * 1000,
   MAX_COMMENT_LENGTH: 1000
@@ -192,7 +192,7 @@ export async function createUrlShortLink(url) {
 }
 export const deleteShortLink = code => update(ref(db), { [`shortlinks/${code}`]: null });
 
-// Give published articles that were created before short links existed their own code (done once, from the CMS).
+// Give published articles that were created before short links existed their own code (done once, from the Hub).
 export async function ensureArticleCodes(list) {
   for (const a of list) {
     if (a.shortCode) continue;

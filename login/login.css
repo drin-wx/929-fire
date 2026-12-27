@@ -9,7 +9,10 @@
 .auth-intro li { display: flex; align-items: center; gap: 12px; font-weight: 600; font-size: .95rem; color: #e9e9ee; }
 .auth-intro li svg { width: 22px; height: 22px; flex: none; stroke: var(--red); fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .auth-card { margin-inline: auto; position: relative; z-index: 1; }
-.auth-card .logo { display: block; }
+.auth-card .logo { display: block; border-radius: 50%; }
+.auth-card h2 { font-size: 1.6rem; text-align: center; margin: 14px 0 4px; }
+.auth-card .sub { text-align: center; }
+.auth-back { display: block; text-align: center; margin-top: 14px; }
 .auth-card .btn { width: 100%; margin-top: 6px; color: #fff; }
 .auth-card .btn[disabled] { opacity: .6; cursor: not-allowed; transform: none; }
 .form-msg--err { background: var(--red-50); color: var(--red-700); border-left: 4px solid var(--red); }
