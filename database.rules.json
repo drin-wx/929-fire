@@ -1,120 +1,171 @@
 {
   "rules": {
     "hubRoles": {
+      ".read": "auth != null && auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63'",
       "$uid": {
-        ".read": "auth != null && auth.uid === $uid"
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' && $uid !== 'Bhdu4TgG79O5EO9Sgwak1ltLwO63'",
+        ".validate": "newData.val() === 'admin' || newData.val() === 'officer' || newData.val() === 'user'"
       }
     },
-    "hubAccess": {
-      "members": {
-        "$uid": {
-          ".write": "(auth != null && (root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'user')) && auth.uid === $uid && newData.exists() && (newData.child('code').val() === 'LOCKED' || !data.exists() || now - data.child('at').val() > 5000)",
-          ".validate": "newData.hasChildren(['code', 'at']) && newData.child('at').val() === now && newData.child('code').isString() && newData.child('code').val().matches(/^([A-Z]{3}[0-9]{3}|LOCKED)$/)",
-          "$other": {
-            ".validate": "$other === 'code' || $other === 'at'"
-          }
+    "hubPerms": {
+      ".read": "auth != null && auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63'",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63'",
+        "$m": {
+          ".validate": "newData.isBoolean() && $m.matches(/^(dashboard|members|documents|audit|photo|links|logistics|account|security|profile)$/)"
         }
-      },
-      "audit": {
-        "$uid": {
-          ".write": "(auth != null && (root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'user')) && auth.uid === $uid && newData.exists() && (newData.child('code').val() === 'LOCKED' || !data.exists() || now - data.child('at').val() > 5000)",
-          ".validate": "newData.hasChildren(['code', 'at']) && newData.child('at').val() === now && newData.child('code').isString() && newData.child('code').val().matches(/^([A-Z]{3}[0-9]{3}|LOCKED)$/)",
-          "$other": {
-            ".validate": "$other === 'code' || $other === 'at'"
-          }
+      }
+    },
+    "hubRequests": {
+      ".read": "auth != null && auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63'",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "(auth != null && auth.uid === $uid && newData.exists()) || (auth != null && auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' && !newData.exists())",
+        ".validate": "newData.hasChildren(['email', 'at']) && newData.child('email').val() === auth.token.email",
+        "email": {
+          ".validate": "newData.isString() && newData.val().length <= 200"
+        },
+        "name": {
+          ".validate": "newData.isString() && newData.val().length <= 80"
+        },
+        "at": {
+          ".validate": "newData.val() === now"
+        },
+        "$other": {
+          ".validate": false
         }
       }
     },
     "hubDirectory": {
-      ".read": "(auth != null && (root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'user'))",
+      ".read": "auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')",
       "$uid": {
-        ".write": "(auth != null && (root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'user')) && auth.uid === $uid && newData.exists()",
-        ".validate": "newData.hasChildren(['name', 'email']) && newData.child('name').isString() && newData.child('name').val().length <= 80 && newData.child('email').val() === auth.token.email"
+        ".write": "((auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && auth.uid === $uid && newData.exists()) || (auth != null && auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' && !newData.exists())",
+        ".validate": "newData.hasChildren(['name', 'email']) && newData.child('email').val() === auth.token.email",
+        "name": {
+          ".validate": "newData.isString() && newData.val().length <= 80"
+        },
+        "email": {
+          ".validate": "newData.isString() && newData.val().length <= 200"
+        },
+        "avatar": {
+          ".validate": "newData.isString() && newData.val().length <= 1000 && (newData.val() === '' || newData.val().beginsWith('https://'))"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "hubSettings": {
+      "$uid": {
+        ".read": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && auth.uid === $uid",
+        ".write": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubPerms').child(auth.uid).child('account').val() !== false) && auth.uid === $uid"
+      }
+    },
+    "hubSessions": {
+      "$uid": {
+        ".read": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && auth.uid === $uid",
+        ".write": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && auth.uid === $uid"
       }
     },
     "hub": {
       "members": {
-        ".read": "(auth != null && (root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'user')) && (root.child('hubSecrets').child('members').exists() && root.child('hubAccess').child('members').child(auth.uid).child('code').val() === root.child('hubSecrets').child('members').val() && now - root.child('hubAccess').child('members').child(auth.uid).child('at').val() < 3600000)",
-        ".write": "(auth != null && root.child('hubRoles').child(auth.uid).val() === 'admin') && (root.child('hubSecrets').child('members').exists() && root.child('hubAccess').child('members').child(auth.uid).child('code').val() === root.child('hubSecrets').child('members').val() && now - root.child('hubAccess').child('members').child(auth.uid).child('at').val() < 3600000)"
+        ".read": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubPerms').child(auth.uid).child('members').val() === true)",
+        ".write": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubPerms').child(auth.uid).child('members').val() === true) && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin')"
       },
       "roster": {
-        ".read": "(auth != null && (root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'user')) && ((root.child('hubSecrets').child('members').exists() && root.child('hubAccess').child('members').child(auth.uid).child('code').val() === root.child('hubSecrets').child('members').val() && now - root.child('hubAccess').child('members').child(auth.uid).child('at').val() < 3600000) || (root.child('hubSecrets').child('audit').exists() && root.child('hubAccess').child('audit').child(auth.uid).child('code').val() === root.child('hubSecrets').child('audit').val() && now - root.child('hubAccess').child('audit').child(auth.uid).child('at').val() < 3600000))",
-        ".write": "(auth != null && root.child('hubRoles').child(auth.uid).val() === 'admin') && (root.child('hubSecrets').child('members').exists() && root.child('hubAccess').child('members').child(auth.uid).child('code').val() === root.child('hubSecrets').child('members').val() && now - root.child('hubAccess').child('members').child(auth.uid).child('at').val() < 3600000)"
+        ".read": "((auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubPerms').child(auth.uid).child('members').val() === true)) || ((auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubPerms').child(auth.uid).child('audit').val() === true))",
+        ".write": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubPerms').child(auth.uid).child('members').val() === true) && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin')"
       },
       "contrib": {
-        ".read": "(auth != null && (root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'user')) && (root.child('hubSecrets').child('audit').exists() && root.child('hubAccess').child('audit').child(auth.uid).child('code').val() === root.child('hubSecrets').child('audit').val() && now - root.child('hubAccess').child('audit').child(auth.uid).child('at').val() < 3600000)",
-        ".write": "(auth != null && root.child('hubRoles').child(auth.uid).val() === 'admin') && (root.child('hubSecrets').child('audit').exists() && root.child('hubAccess').child('audit').child(auth.uid).child('code').val() === root.child('hubSecrets').child('audit').val() && now - root.child('hubAccess').child('audit').child(auth.uid).child('at').val() < 3600000)"
+        ".read": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubPerms').child(auth.uid).child('audit').val() === true)",
+        ".write": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubPerms').child(auth.uid).child('audit').val() === true) && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin')"
       },
       "stats": {
-        ".read": "(auth != null && (root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'user'))",
         "members": {
-          ".write": "(auth != null && root.child('hubRoles').child(auth.uid).val() === 'admin') && (root.child('hubSecrets').child('members').exists() && root.child('hubAccess').child('members').child(auth.uid).child('code').val() === root.child('hubSecrets').child('members').val() && now - root.child('hubAccess').child('members').child(auth.uid).child('at').val() < 3600000)"
+          ".read": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubPerms').child(auth.uid).child('members').val() === true)",
+          ".write": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubPerms').child(auth.uid).child('members').val() === true) && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin')"
         },
         "collected": {
-          ".write": "(auth != null && root.child('hubRoles').child(auth.uid).val() === 'admin') && (root.child('hubSecrets').child('audit').exists() && root.child('hubAccess').child('audit').child(auth.uid).child('code').val() === root.child('hubSecrets').child('audit').val() && now - root.child('hubAccess').child('audit').child(auth.uid).child('at').val() < 3600000)"
+          ".read": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubPerms').child(auth.uid).child('audit').val() === true)",
+          ".write": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubPerms').child(auth.uid).child('audit').val() === true) && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin')"
         }
       },
       "documents": {
-        ".read": "(auth != null && (root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'user'))",
+        ".read": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubPerms').child(auth.uid).child('documents').val() !== false)",
         "$id": {
-          ".write": "(auth != null && (root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'user')) && (newData.exists() || (auth != null && root.child('hubRoles').child(auth.uid).val() === 'admin'))"
+          ".write": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubPerms').child(auth.uid).child('documents').val() !== false) && (newData.exists() || (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer'))"
         }
       },
       "logistics": {
-        ".read": "(auth != null && (root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'user'))",
+        ".read": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubPerms').child(auth.uid).child('logistics').val() !== false)",
         "$id": {
-          ".write": "(auth != null && (root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'user')) && (newData.exists() || (auth != null && root.child('hubRoles').child(auth.uid).val() === 'admin'))"
+          ".write": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubPerms').child(auth.uid).child('logistics').val() !== false) && (newData.exists() || (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer'))"
         }
       },
       "users": {
         "$uid": {
-          ".read": "auth != null && auth.uid === $uid",
-          ".write": "(auth != null && (root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'user')) && auth.uid === $uid"
+          ".read": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && (auth.uid === $uid || auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63')",
+          ".write": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubPerms').child(auth.uid).child('profile').val() !== false) && auth.uid === $uid",
+          "avatarUrl": {
+            ".validate": "newData.isString() && newData.val().length <= 1000 && (newData.val() === '' || newData.val().beginsWith('https://'))"
+          }
         }
       },
       "chat": {
-        ".read": "(auth != null && (root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'user'))",
+        ".read": "auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')",
         "$m": {
-          ".write": "(auth != null && (root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'user')) && newData.exists() && ((!data.exists() && newData.child('uid').val() === auth.uid && newData.child('at').val() === now) || (data.child('uid').val() === auth.uid && newData.child('uid').val() === auth.uid && newData.child('at').val() === data.child('at').val()))",
+          ".write": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && newData.exists() && ((!data.exists() && newData.child('uid').val() === auth.uid && newData.child('at').val() === now) || (data.child('uid').val() === auth.uid && newData.child('uid').val() === auth.uid && newData.child('at').val() === data.child('at').val()))",
           ".validate": "newData.hasChildren(['uid', 'text', 'at']) && newData.child('text').isString() && newData.child('text').val().length <= 1000"
         }
       }
     },
     "userRooms": {
       "$uid": {
-        ".read": "(auth != null && (root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'user')) && auth.uid === $uid",
+        ".read": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && auth.uid === $uid",
         "$room": {
-          ".write": "(auth != null && (root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'user')) && newData.exists()",
+          ".write": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && (newData.exists() || auth.uid === $uid || root.child('chatRooms').child($room).child('createdBy').val() === auth.uid)",
           ".validate": "newData.val() === true && newData.parent().parent().parent().child('chatRooms').child($room).child('members').child(auth.uid).val() === true && newData.parent().parent().parent().child('chatRooms').child($room).child('members').child($uid).val() === true"
         }
       }
     },
     "chatRooms": {
       "$room": {
-        ".read": "(auth != null && (root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'user')) && (!data.exists() || data.child('members').child(auth.uid).val() === true)",
-        ".write": "(auth != null && (root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'user')) && newData.exists() && ((!data.exists() && newData.child('createdBy').val() === auth.uid && newData.child('members').child(auth.uid).val() === true) || (data.child('type').val() === 'group' && data.child('createdBy').val() === auth.uid && newData.child('createdBy').val() === auth.uid && newData.child('type').val() === 'group'))",
-        ".validate": "newData.hasChildren(['type', 'members', 'createdBy']) && ((newData.child('type').val() === 'group' && !$room.beginsWith('dm_') && newData.child('name').isString() && newData.child('name').val().length <= 60) || (newData.child('type').val() === 'dm' && $room.beginsWith('dm_')))",
+        ".read": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && (!data.exists() || data.child('members').child(auth.uid).val() === true)",
+        ".write": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && newData.exists() && ((!data.exists() && newData.child('createdBy').val() === auth.uid && newData.child('members').child(auth.uid).val() === true) || (data.child('type').val() === 'group' && data.child('createdBy').val() === auth.uid && data.child('members').child(auth.uid).val() === true && newData.child('createdBy').val() === auth.uid && newData.child('type').val() === 'group'))",
+        ".validate": "newData.hasChildren(['type', 'members', 'createdBy']) && ((newData.child('type').val() === 'group' && !$room.beginsWith('dm_') && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 60) || (newData.child('type').val() === 'dm' && $room.beginsWith('dm_')))",
+        "avatar": {
+          ".validate": "newData.isString() && newData.val().length <= 1000 && (newData.val() === '' || newData.val().beginsWith('https://'))"
+        },
         "members": {
           "$m": {
-            ".validate": "newData.val() === true && (root.child('hubRoles').child($m).val() === 'admin' || root.child('hubRoles').child($m).val() === 'user') && (!$room.beginsWith('dm_') || $room.beginsWith('dm_' + $m + '__') || $room.endsWith('__' + $m))"
+            ".write": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && auth.uid === $m && !newData.exists() && root.child('chatRooms').child($room).child('type').val() === 'group' && root.child('chatRooms').child($room).child('createdBy').val() !== auth.uid",
+            ".validate": "newData.val() === true && ($m === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child($m).val() === 'admin' || root.child('hubRoles').child($m).val() === 'officer' || root.child('hubRoles').child($m).val() === 'user') && (!$room.beginsWith('dm_') || $room.beginsWith('dm_' + $m + '__') || $room.endsWith('__' + $m))"
+          }
+        },
+        "pins": {
+          "$msg": {
+            ".write": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && root.child('chatRooms').child($room).child('members').child(auth.uid).val() === true",
+            ".validate": "newData.hasChildren(['by', 'at', 'text']) && newData.child('by').val() === auth.uid && newData.child('text').isString() && newData.child('text').val().length <= 200"
           }
         }
       }
     },
     "chatMessages": {
       "$room": {
-        ".read": "(auth != null && (root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'user')) && root.child('chatRooms').child($room).child('members').child(auth.uid).val() === true",
+        ".read": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && root.child('chatRooms').child($room).child('members').child(auth.uid).val() === true",
         "$m": {
-          ".write": "root.child('chatRooms').child($room).child('members').child(auth.uid).val() === true && (auth != null && (root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'user')) && newData.exists() && ((!data.exists() && newData.child('uid').val() === auth.uid && newData.child('at').val() === now) || (data.child('uid').val() === auth.uid && newData.child('uid').val() === auth.uid && newData.child('at').val() === data.child('at').val()))",
+          ".write": "root.child('chatRooms').child($room).child('members').child(auth.uid).val() === true && (auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && newData.exists() && ((!data.exists() && newData.child('uid').val() === auth.uid && newData.child('at').val() === now) || (data.child('uid').val() === auth.uid && newData.child('uid').val() === auth.uid && newData.child('at').val() === data.child('at').val()))",
           ".validate": "newData.hasChildren(['uid', 'text', 'at']) && newData.child('text').isString() && newData.child('text').val().length <= 1000"
         }
       }
     },
     "shortlinks": {
-      ".read": "(auth != null && (root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'user'))",
+      ".read": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubPerms').child(auth.uid).child('links').val() !== false)",
       "$c": {
         ".read": true,
-        ".write": "(auth != null && (root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'user'))"
+        ".write": "(auth != null && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubRoles').child(auth.uid).val() === 'admin' || root.child('hubRoles').child(auth.uid).val() === 'officer' || root.child('hubRoles').child(auth.uid).val() === 'user')) && (auth.uid === 'Bhdu4TgG79O5EO9Sgwak1ltLwO63' || root.child('hubPerms').child(auth.uid).child('links').val() !== false)"
       }
     },
     "articles": {

@@ -1,22 +1,16 @@
-import { login, logout, currentUser, storedRole, validRole } from "./auth.js";
+import { login, logout, currentUser, roleOf, requestAccess } from "./auth.js";
 
 const form = document.getElementById("login-form");
 const message = document.getElementById("login-msg");
 const button = form.querySelector("button[type=submit]");
 const password = document.getElementById("password");
-const DENIED = "This account has not been given access to 929 Hub. Please contact an administrator.";
+const DENIED =
+  "This account needs to be verified by an administrator. Please contact the administrator via email at support@929fire.org.";
 let submitting = false;
 
 function say(text) {
   message.textContent = text;
   message.classList.toggle("is-shown", Boolean(text));
-}
-
-// Tells the account owner exactly what the administrator has to add in Firebase.
-function deniedText(user, role) {
-  const found = role === null ? "none" : JSON.stringify(role);
-  return `${DENIED}\n\nAccount: ${user.email}\nUID: ${user.uid}\nRole found: ${found}\n` +
-    `Needed: hubRoles/${user.uid} = "admin" or "user"`;
 }
 
 message.style.whiteSpace = "pre-line";
@@ -28,13 +22,14 @@ currentUser().then(async (user) => {
   if (!user || submitting) return;
   let role;
   try {
-    role = await storedRole(user);
+    role = await roleOf(user);
   } catch {
     return;
   }
   if (submitting) return;
-  if (validRole(role)) return location.replace("/hub");
-  say(deniedText(user, role));
+  if (role) return location.replace("/hub");
+  say(DENIED);
+  await requestAccess(user);
   await logout();
 });
 
@@ -55,20 +50,20 @@ form.onsubmit = async (event) => {
   say("");
   try {
     const { user } = await login(email, password.value);
-    const role = await storedRole(user);
-    if (!validRole(role)) {
+    if (!(await roleOf(user))) {
+      await requestAccess(user);
       await logout();
-      throw { code: "denied", text: deniedText(user, role) };
+      throw { code: "denied" };
     }
     location.replace("/hub");
   } catch (error) {
     const messages = {
-      denied: error.text,
+      denied: DENIED,
       "auth/too-many-requests": "Too many attempts. Please try again later.",
       "auth/network-request-failed": "No connection. Please try again.",
       "auth/invalid-credential": "Incorrect email or password.",
       "auth/invalid-email": "Enter a valid email address.",
-      "auth/user-disabled": "Incorrect email or password.",
+      "auth/user-disabled": DENIED,
       "auth/user-not-found": "Incorrect email or password.",
       "auth/wrong-password": "Incorrect email or password.",
     };

@@ -7,7 +7,7 @@ if (!user) {
   try {
     const role = await roleOf(user);
     if (!role) {
-      location.replace("/login/?denied");
+      location.replace("/login/");
     } else {
       (await import("/hub/hub.js")).start(user, role);
     }

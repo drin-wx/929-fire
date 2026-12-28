@@ -1,380 +1,274 @@
+// Monthly Contribution and Logistics.
 import {
-  updateProfile,
-  updatePassword,
-  reauthenticateWithCredential,
-  EmailAuthProvider,
-} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import {
-  state,
-  auth,
-  db,
-  ref,
-  set,
-  push,
-  remove,
-  $,
-  $$,
-  view,
-  esc,
-  pref,
-  savePref,
-  toast,
-  fail,
-  avatar,
-  me,
-  isAdmin,
-  download,
+  state, db, ref, set, push, remove, $, $$, view, esc, label, toast, fail, can, isManager, isStaff, card, head,
+  peso, csv, openDialog, typing, when,
 } from "/hub/core.js";
-import { gate } from "/hub/access.js";
+import { bars, donut, COLORS } from "/hub/charts.js";
 
-const peso = (n) => "₱" + n.toLocaleString("en-PH", { minimumFractionDigits: 2 });
-const MONTHS = "January February March April May June July August September October November December".split(
-  " ",
-);
-const input = (name, value, type = "text", extra = "") =>
-  `<input name="${name}" type="${type}" value="${esc(value)}" ${extra}>`;
-const label = (k) => k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
-const card = (title, value, extra = "") =>
-  `<div class="stat ${extra}"><span>${title}</span><strong>${value}</strong></div>`;
-
+/* ====================== Monthly Contribution ====================== */
+const MONTHS = "January February March April May June July August September October November December".split(" ");
+const PILL = { "Fully Paid": "pill-green", "Partially Paid": "pill-amber", Unpaid: "pill-red" };
 let month = 0;
 let filter = "";
-let drafts = {};
-let editing = null;
-let formDirty = false;
 let search = "";
+const drafts = {};
 
-const record = (id) => state.contrib?.["2027"]?.[month + 1]?.[id] || {};
 const calc = (r) => {
   const due = +r.due || 0;
   const paid = +r.paid || 0;
   const status = due && paid >= due ? "Fully Paid" : paid ? "Partially Paid" : "Unpaid";
   return { due, paid, balance: Math.max(due - paid, 0), status };
 };
-const PILL = { "Fully Paid": "pill-green", "Partially Paid": "pill-amber", Unpaid: "pill-red" };
+const monthTotal = (i) =>
+  Object.values(state.contrib?.["2027"]?.[i + 1] || {}).reduce((t, r) => t + (+r.paid || 0), 0);
 
-export function audit(live) {
-  if (!state.unlocked.audit) return gate("audit");
-  if (live && view.contains(document.activeElement) && document.activeElement.matches("input, select"))
-    return;
-  const rows = Object.entries(state.roster)
-    .map(([id, m]) => ({ id, ...m }))
-    .sort((a, b) => `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`))
-    .map((m) => ({
-      m,
-      saved: record(m.id),
-      ...calc(record(m.id)),
-      values: drafts[month + "_" + m.id] || record(m.id),
-    }));
-  const count = (status) => rows.filter((x) => x.status === status).length;
-  const shown = rows.filter((x) => !filter || x.status === filter);
-  const locked = isAdmin() ? "" : "readonly";
-
-  view.innerHTML = `
-    <div class="page-head"><h1>Monthly Contribution Audit 2027</h1><span class="pill pill-red">Restricted</span>
-      <button type="button" class="b alt" data-relock="audit">Lock</button></div>
-    <div class="stats">
-      ${card("Total Collections", peso(rows.reduce((t, x) => t + x.paid, 0)))}
-      ${card("Fully Paid", count("Fully Paid"), "green")}
-      ${card("Partially Paid", count("Partially Paid"), "amber")}
-      ${card("Unpaid", count("Unpaid"), "red")}
-      ${card("Outstanding", peso(rows.reduce((t, x) => t + x.balance, 0)))}
-    </div>
-    <section class="panel">
-      <div class="row">
-        <label class="inline">Month <select id="mo">${MONTHS.map((t, i) => `<option value="${i}" ${i === month ? "selected" : ""}>${t}</option>`).join("")}</select></label>
-        <label class="inline">Status <select id="fl"><option value="">All statuses</option>${Object.keys(PILL)
-          .map((s) => `<option ${s === filter ? "selected" : ""}>${s}</option>`)
-          .join("")}</select></label>
-        <button type="button" class="b alt" id="csv">Export CSV</button>
-      </div>
-      ${rows.length ? "" : '<p class="hint">No members listed yet. An administrator needs to unlock Members once to prepare this list.</p>'}
-      <div class="scroll"><table class="sheet">
-        <tr>${["Member Name", "Callsign", "Amount ₱", "Paid ₱", "Balance", "Status", "Notes", ""].map((h) => `<th>${h}</th>`).join("")}</tr>
-        ${
-          shown
-            .map(
-              (
-                x,
-              ) => `<tr data-id="${esc(x.m.id)}"><td>${esc(x.m.lastName)}, ${esc(x.m.firstName)}</td><td>${esc(x.m.callsign)}</td>
-              <td>${input("due", x.values.due, "number", `min="0" step="0.01" aria-label="Amount" ${locked}`)}</td>
-              <td>${input("paid", x.values.paid, "number", `min="0" step="0.01" aria-label="Paid" ${locked}`)}</td>
-              <td>${peso(x.balance)}</td><td><span class="pill ${PILL[x.status]}">${x.status}</span></td>
-              <td>${input("notes", x.values.notes, "text", `aria-label="Notes" ${locked}`)}</td>
-              <td>${isAdmin() ? '<button type="button" class="b">Save</button>' : ""}</td></tr>`,
-            )
-            .join("") || '<tr><td colspan="8">No members to show.</td></tr>'
-        }
-      </table></div>
-    </section>`;
-
-  const values = (tr) => Object.fromEntries($$("input", tr).map((i) => [i.name, i.value]));
-  $("#mo").onchange = (e) => {
-    month = +e.target.value;
-    e.target.blur();
-    audit();
-  };
-  $("#fl").onchange = (e) => {
-    filter = e.target.value;
-    e.target.blur();
-    audit();
-  };
-  $$("tr[data-id]", view).forEach(
-    (tr) => (tr.oninput = () => (drafts[month + "_" + tr.dataset.id] = values(tr))),
-  );
-  $$("tr[data-id] button", view).forEach(
-    (button) =>
-      (button.onclick = async () => {
-        const tr = button.closest("tr");
-        const v = values(tr);
-        if (v.due < 0 || v.paid < 0) return toast("Amounts cannot be negative.", "warn");
-        button.disabled = true;
-        button.textContent = "Saving…";
-        delete drafts[month + "_" + tr.dataset.id];
-        try {
-          await set(ref(db, `hub/contrib/2027/${month + 1}/${tr.dataset.id}`), v);
-          toast("Contribution saved.");
-          button.blur();
-          audit();
-        } catch (error) {
-          button.disabled = false;
-          button.textContent = "Save";
-          fail(error);
-        }
-      }),
-  );
-  $("#csv").onclick = () => {
-    const quote = (v) =>
-      `"${String(v ?? "")
-        .replace(/^[=+\-@]/, "'$&")
-        .replace(/"/g, '""')}"`;
-    const out = [
-      ["Member", "Callsign", "Amount", "Paid", "Balance", "Status", "Notes"],
-      ...shown.map((x) => [
-        `${x.m.lastName}, ${x.m.firstName}`,
-        x.m.callsign,
-        x.due,
-        x.paid,
-        x.balance,
-        x.status,
-        x.saved.notes,
-      ]),
-    ];
-    const csv = "\ufeff" + out.map((r) => r.map(quote).join(",")).join("\n");
-    download(
-      URL.createObjectURL(new Blob([csv], { type: "text/csv" })),
-      `contributions-2027-${MONTHS[month]}.csv`,
-    );
-  };
+export function publishCollected() {
+  if (!isManager() || !can("audit")) return;
+  const total = MONTHS.reduce((t, _, i) => t + monthTotal(i), 0);
+  set(ref(db, "hub/stats/collected"), total).catch((error) => console.warn(error));
 }
 
-const LOGISTICS = ["name", "description", "quantity", "location", "status", "usageNotes", "remarks"];
-const STATUS = ["Available", "In Use", "Needs Attention"];
-const STATUS_PILL = ["pill-green", "pill-amber", "pill-red"];
+function allRows() {
+  return Object.entries(state.roster)
+    .map(([id, m]) => {
+      const saved = state.contrib?.["2027"]?.[month + 1]?.[id] || {};
+      return { id, m, saved, ...calc(saved), values: drafts[month + "_" + id] || saved };
+    })
+    .sort((a, b) => `${a.m.lastName} ${a.m.firstName}`.localeCompare(`${b.m.lastName} ${b.m.firstName}`));
+}
+const shownRows = () =>
+  allRows().filter(
+    (x) =>
+      (!filter || x.status === filter) &&
+      `${x.m.lastName} ${x.m.firstName} ${x.m.callsign}`.toLowerCase().includes(search.toLowerCase()),
+  );
 
-export function logistics(live) {
-  if (live && formDirty) return logisticsTable();
-  const r = state.logistics[editing] || {};
-  const id = editing || push(ref(db, "hub/logistics")).key;
-  const list = Object.values(state.logistics);
-  view.innerHTML = `
-    <div class="page-head"><h1>Logistics</h1></div>
-    <div class="stats">${STATUS.map((s, i) =>
-      card(
-        s,
-        list.filter((x) => x.status === s).reduce((t, x) => t + +x.quantity, 0),
-        ["green", "amber", "red"][i],
-      ),
-    ).join("")}</div>
-    <form class="panel" id="item">
-      <h3>${editing ? "Edit item" : "Add item"}</h3>
-      <div class="grid">${LOGISTICS.map(
-        (k) =>
-          `<label>${label(k)}${
-            k === "status"
-              ? `<select name="status">${STATUS.map((s) => `<option ${r.status === s ? "selected" : ""}>${s}</option>`).join("")}</select>`
-              : input(
-                  k,
-                  r[k],
-                  k === "quantity" ? "number" : "text",
-                  k === "name" ? "required" : k === "quantity" ? 'required min="0"' : "",
-                )
-          }</label>`,
-      ).join("")}</div>
-      <div class="row end"><button class="b">${editing ? "Update" : "Add"}</button><button type="button" class="b alt" id="clr">Clear</button></div>
-    </form>
-    <section class="panel">
-      <div class="row between"><h3>Inventory</h3><input id="lf" type="search" placeholder="Filter items" aria-label="Filter items" value="${esc(search)}"></div>
-      <div id="items"></div>
-    </section>`;
-  formDirty = false;
-  const form = $("#item");
-  form.oninput = () => (formDirty = true);
-  form.onsubmit = async (event) => {
+function auditBody() {
+  const rows = allRows();
+  const sum = (k) => rows.reduce((t, x) => t + x[k], 0);
+  const count = (s) => rows.filter((x) => x.status === s).length;
+  const rate = sum("due") ? Math.min(100, Math.round((sum("paid") / sum("due")) * 100)) : 0;
+  $("#astats").innerHTML =
+    card(`${MONTHS[month]} collections`, peso(sum("paid")), "green", "audit") +
+    card("Outstanding", peso(sum("balance")), "red", "calendar") +
+    card("Collection rate", `${rate}%<progress max="100" value="${rate}"></progress>`, "", "check");
+  $("#acharts").innerHTML = `
+    <section class="panel"><h3>Collections by month, 2027</h3>${bars(MONTHS.map((name, i) => ({ name, value: monthTotal(i) })), peso, month)}</section>
+    <section class="panel"><h3>${MONTHS[month]} payment status</h3>${donut(
+      [
+        { name: "Fully Paid", value: count("Fully Paid"), color: COLORS.green },
+        { name: "Partially Paid", value: count("Partially Paid"), color: COLORS.amber },
+        { name: "Unpaid", value: count("Unpaid"), color: COLORS.red },
+      ],
+      "members",
+    )}</section>`;
+  $$("#acharts [data-bar]").forEach((b) => (b.onclick = () => pickMonth(+b.dataset.bar)));
+}
+
+function auditTable() {
+  const shown = shownRows();
+  const lock = isManager() ? "" : "readonly";
+  const input = (name, value, type, extra) =>
+    `<input name="${name}" type="${type}" value="${esc(value)}" ${extra} ${lock}>`;
+  $("#atable").innerHTML = !Object.keys(state.roster).length
+    ? '<p class="empty">No members listed yet. An Admin needs to open Members once to prepare this list.</p>'
+    : !shown.length
+      ? '<p class="empty">No members match.</p>'
+      : `<div class="scroll"><table class="sheet"><tr>${["Member Name", "Callsign", "Amount ₱", "Paid ₱", "Balance", "Status", "Notes", ...(isManager() ? ["Actions"] : [])].map((h) => `<th>${h}</th>`).join("")}</tr>${shown
+          .map(
+            (x) => `<tr data-id="${esc(x.id)}"><td>${esc(x.m.lastName)}, ${esc(x.m.firstName)}</td><td>${esc(x.m.callsign)}</td>
+              <td>${input("due", x.values.due, "number", 'min="0" step="0.01" aria-label="Amount"')}</td>
+              <td>${input("paid", x.values.paid, "number", 'min="0" step="0.01" aria-label="Paid"')}</td>
+              <td>${peso(x.balance)}</td><td><span class="pill ${PILL[x.status]}">${x.status}</span></td>
+              <td>${input("notes", x.values.notes, "text", 'aria-label="Notes"')}</td>
+              ${isManager() ? '<td><button type="button" class="b">Save</button></td>' : ""}</tr>`,
+          )
+          .join("")}</table></div>`;
+  const values = (tr) => Object.fromEntries($$("input", tr).map((i) => [i.name, i.value]));
+  $$("#atable tr[data-id]").forEach((tr) => {
+    tr.oninput = () => (drafts[month + "_" + tr.dataset.id] = values(tr));
+    const button = $("button", tr);
+    if (!button) return;
+    button.onclick = async () => {
+      const v = values(tr);
+      if (+v.due < 0 || +v.paid < 0) return toast("Amounts cannot be negative.", "warn");
+      button.disabled = true;
+      button.textContent = "Saving…";
+      delete drafts[month + "_" + tr.dataset.id];
+      try {
+        await set(ref(db, `hub/contrib/2027/${month + 1}/${tr.dataset.id}`), v);
+        toast("Contribution saved.");
+        button.blur();
+        auditBody();
+        auditTable();
+      } catch (error) {
+        drafts[month + "_" + tr.dataset.id] = v;
+        button.disabled = false;
+        button.textContent = "Save";
+        fail(error);
+      }
+    };
+  });
+}
+
+function pickMonth(next) {
+  month = next;
+  audit.render();
+}
+
+export const audit = {
+  render() {
+    view.innerHTML = `
+      ${head("Monthly Contribution", "Financial contribution records · 2027", '<button type="button" class="b alt" id="csv">Export CSV</button>')}
+      <div class="stats" id="astats"></div>
+      <div class="split" id="acharts"></div>
+      <section class="panel">
+        <div class="month-tabs" role="tablist">${MONTHS.map((m, i) => `<button type="button" role="tab" aria-selected="${i === month}" data-month="${i}">${m.slice(0, 3)}</button>`).join("")}</div>
+        <div class="filters">
+          <input id="as" type="search" placeholder="Search member or callsign" aria-label="Search member" value="${esc(search)}">
+          <label class="inline">Status <select id="fl"><option value="">All statuses</option>${Object.keys(PILL).map((s) => `<option ${s === filter ? "selected" : ""}>${s}</option>`).join("")}</select></label>
+        </div>
+        ${isManager() ? "" : '<p class="hint">View only. Admins record payments.</p>'}
+        <div id="atable"></div>
+      </section>`;
+    $$("[data-month]").forEach((b) => (b.onclick = () => pickMonth(+b.dataset.month)));
+    $("#as").oninput = (e) => ((search = e.target.value), auditTable());
+    $("#fl").onchange = (e) => ((filter = e.target.value), auditTable());
+    $("#csv").onclick = () =>
+      csv(
+        [
+          ["Member", "Callsign", "Amount", "Paid", "Balance", "Status", "Notes"],
+          ...shownRows().map((x) => [`${x.m.lastName}, ${x.m.firstName}`, x.m.callsign, x.due, x.paid, x.balance, x.status, x.saved.notes]),
+        ],
+        `contributions-2027-${MONTHS[month]}.csv`,
+      );
+    auditBody();
+    auditTable();
+  },
+  refresh(source) {
+    if (!["contrib", "roster"].includes(source) || !$("#atable")) return;
+    auditBody();
+    if (!typing()) auditTable();
+  },
+};
+
+/* ============================ Logistics ============================ */
+const ITEM = ["name", "category", "description", "quantity", "location", "status", "usageNotes", "remarks"];
+const STATUS = ["Available", "In Use", "Needs Attention"];
+const STATUS_PILL = { Available: "pill-green", "In Use": "pill-amber", "Needs Attention": "pill-red" };
+let tab = "";
+let find = "";
+let order = "name";
+
+const items = () => Object.entries(state.logistics).map(([id, x]) => ({ ...x, id }));
+const units = (list) => list.reduce((t, x) => t + (+x.quantity || 0), 0);
+const shownItems = () =>
+  items()
+    .filter((x) => (!tab || x.status === tab) && ITEM.map((k) => x[k]).join(" ").toLowerCase().includes(find.toLowerCase()))
+    .sort((a, b) =>
+      order === "quantity" ? b.quantity - a.quantity : String(a[order] || "").localeCompare(String(b[order] || "")),
+    );
+
+function itemForm(id) {
+  const r = state.logistics[id] || {};
+  const key = id || push(ref(db, "hub/logistics")).key;
+  const field = (k) => {
+    if (k === "status")
+      return `<label>Status<select name="status">${STATUS.map((s) => `<option ${r.status === s ? "selected" : ""}>${s}</option>`).join("")}</select></label>`;
+    const wide = ["description", "usageNotes", "remarks"].includes(k);
+    if (wide) return `<label class="wide">${label(k)}<textarea name="${k}" rows="2" maxlength="1000">${esc(r[k])}</textarea></label>`;
+    return `<label>${label(k)}<input name="${k}" type="${k === "quantity" ? "number" : "text"}" value="${esc(r[k])}" ${k === "name" ? "required" : k === "quantity" ? 'required min="0"' : ""} maxlength="200"></label>`;
+  };
+  const dialog = openDialog(
+    `<form><h2>${id ? "Edit item" : "Add item"}</h2><div class="grid">${ITEM.map(field).join("")}</div><div class="row end"><button class="b">Save</button><button type="button" class="b alt" data-close>Cancel</button></div></form>`,
+  );
+  $("form", dialog).onsubmit = async (event) => {
     event.preventDefault();
     event.submitter.disabled = true;
-    const data = Object.fromEntries(new FormData(form));
-    formDirty = false;
     try {
-      await set(ref(db, `hub/logistics/${id}`), data);
-      editing = null;
+      await set(ref(db, `hub/logistics/${key}`), {
+        ...Object.fromEntries(new FormData(event.target)),
+        updatedAt: Date.now(),
+        updatedBy: state.user.email,
+      });
+      dialog.close();
       toast("Logistics record saved.");
-      logistics();
     } catch (error) {
-      formDirty = true;
       event.submitter.disabled = false;
       fail(error);
     }
   };
-  $("#clr").onclick = () => {
-    editing = null;
-    logistics();
-  };
-  $("#lf").oninput = (event) => {
-    search = event.target.value;
-    logisticsTable();
-  };
-  logisticsTable();
 }
 
-function logisticsTable() {
-  const box = $("#items");
-  if (!box) return;
-  const q = search.toLowerCase();
-  const list = Object.entries(state.logistics).filter(([, x]) =>
-    Object.values(x).join(" ").toLowerCase().includes(q),
-  );
-  box.innerHTML = list.length
-    ? `<div class="scroll"><table><tr>${LOGISTICS.map((k) => `<th>${label(k)}</th>`).join("")}<th>Actions</th></tr>${list
+function inventory() {
+  const all = items();
+  $("#lstats").innerHTML = STATUS.map((s, i) =>
+    card(s, units(all.filter((x) => x.status === s)), ["green", "amber", "red"][i], "logistics"),
+  ).join("");
+  const places = {};
+  all.forEach((x) => (places[x.location || "No location"] = (places[x.location || "No location"] || 0) + (+x.quantity || 0)));
+  const top = Math.max(1, ...Object.values(places));
+  $("#lcharts").innerHTML = `
+    <section class="panel"><h3>Readiness</h3>${donut(STATUS.map((s, i) => ({ name: s, value: units(all.filter((x) => x.status === s)), color: [COLORS.green, COLORS.amber, COLORS.red][i] })), "units")}</section>
+    <section class="panel"><h3>Units by location</h3>${
+      all.length
+        ? `<ul class="meters">${Object.entries(places).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, n]) => `<li><span>${esc(name)}<b>${n}</b></span><progress max="${top}" value="${n}"></progress></li>`).join("")}</ul>`
+        : '<p class="empty">No data yet.</p>'
+    }</section>`;
+  $$("#ltabs button").forEach((b) => {
+    b.setAttribute("aria-selected", b.dataset.tab === tab);
+    b.querySelector("i").textContent = all.filter((x) => !b.dataset.tab || x.status === b.dataset.tab).length;
+  });
+  const list = shownItems();
+  $("#items").innerHTML = list.length
+    ? `<div class="item-grid">${list
         .map(
-          ([
-            i,
-            x,
-          ]) => `<tr>${LOGISTICS.map((k) => `<td>${k === "status" ? `<span class="pill ${STATUS_PILL[STATUS.indexOf(x[k])]}">${esc(x[k])}</span>` : esc(x[k])}</td>`).join("")}
-            <td><button type="button" class="b alt" data-e="${esc(i)}">Edit</button>${isAdmin() ? `<button type="button" class="b" data-x="${esc(i)}">Delete</button>` : ""}</td></tr>`,
+          (x) => `<article class="item">
+          <header><span><b>${esc(x.name)}</b><small>${esc(x.category || "Uncategorised")} · ${esc(x.location || "No location")}</small></span><strong title="Quantity">${esc(x.quantity)}</strong></header>
+          ${x.description ? `<p>${esc(x.description)}</p>` : ""}
+          ${x.usageNotes ? `<p><b>Usage:</b> ${esc(x.usageNotes)}</p>` : ""}
+          ${x.remarks ? `<p><b>Remarks:</b> ${esc(x.remarks)}</p>` : ""}
+          <label class="inline"><span class="pill ${STATUS_PILL[x.status]}">${esc(x.status)}</span>
+            <select data-status="${esc(x.id)}" aria-label="Change status of ${esc(x.name)}">${STATUS.map((s) => `<option ${s === x.status ? "selected" : ""}>${s}</option>`).join("")}</select></label>
+          <div class="row end">${x.updatedAt ? `<small class="grow hint">${esc(when(x.updatedAt))}</small>` : ""}<button type="button" class="b alt" data-e="${esc(x.id)}">Edit</button>${isStaff() ? `<button type="button" class="b" data-x="${esc(x.id)}">Delete</button>` : ""}</div>
+        </article>`,
         )
-        .join("")}</table></div>`
+        .join("")}</div>`
     : '<p class="empty">No logistics records.</p>';
-  $$("[data-e]", box).forEach(
-    (b) =>
-      (b.onclick = () => {
-        editing = b.dataset.e;
-        logistics();
-        $("#item").scrollIntoView({ behavior: "smooth" });
-      }),
-  );
-  $$("[data-x]", box).forEach(
+  $$("[data-e]").forEach((b) => (b.onclick = () => itemForm(b.dataset.e)));
+  $$("[data-x]").forEach(
     (b) =>
       (b.onclick = () =>
         confirm("Delete this record?") &&
         remove(ref(db, `hub/logistics/${b.dataset.x}`)).then(() => toast("Record deleted."), fail)),
   );
-}
-
-const ACCOUNT = [
-  ["username"],
-  ["firstName"],
-  ["middleName"],
-  ["lastName"],
-  ["birthday", "date"],
-  ["contactNumber", "tel"],
-  ["position"],
-  ["avatarUrl", "url"],
-];
-let accountDirty = false;
-
-export function theme() {
-  document.body.classList.add("dark");
-  document.body.classList.toggle("still", pref("still") === "1");
-  document.body.style.setProperty("--accent", pref("accent") || "#c8102e");
-}
-
-const toggle = (key, title, note, on) =>
-  `<label class="switch"><span><b>${title}</b><small>${note}</small></span><input type="checkbox" data-pref="${key}" ${on ? "checked" : ""}></label>`;
-
-export function account(live) {
-  if (live && accountDirty) return;
-  const user = auth.currentUser;
-  const r = state.profile || {};
-  accountDirty = false;
-  view.innerHTML = `
-    <div class="page-head"><h1>Account Settings</h1></div>
-    <section class="panel profile">
-      ${avatar(r.avatarUrl || user.photoURL, me().name, 84)}
-      <div><h2>${esc(me().name)}</h2><p>${esc(user.email)}</p><span class="pill ${isAdmin() ? "pill-red" : "pill-grey"}">${isAdmin() ? "Administrator" : "Member account"}</span></div>
-    </section>
-    <div class="split">
-      <form class="panel" id="profile-form">
-        <h3>Profile</h3>
-        <div class="grid">${ACCOUNT.map(([k, t]) => `<label>${label(k)}${input(k, r[k], t)}</label>`).join("")}</div>
-        <button class="b">Save profile</button>
-      </form>
-      <div>
-        <section class="panel">
-          <h3>Preferences</h3>
-          <div class="switch"><span><b>Dark mode</b><small>Always on across the Hub</small></span><span class="pill pill-green">On</span></div>
-          ${toggle("notify", "Notifications", "New chat messages while the Hub is open", pref("notify") !== "0")}
-          ${toggle("animations", "Animations", "Transitions and movement", pref("still") !== "1")}
-          <label class="switch"><span><b>Accent color</b><small>Buttons and highlights</small></span><input type="color" data-pref="accent" value="${pref("accent") || "#c8102e"}"></label>
-          ${"Notification" in window && Notification.permission === "default" ? '<button type="button" class="b alt" id="allow">Allow desktop pop-ups</button>' : ""}
-        </section>
-        <form class="panel" id="password-form">
-          <h3>Security</h3>
-          <label>Current password<input type="password" name="old" autocomplete="current-password" required></label>
-          <label>New password (8+ characters)<input type="password" name="pw" autocomplete="new-password" minlength="8" required></label>
-          <button class="b">Update password</button>
-          <p class="hint">Sessions end automatically after 8 hours.</p>
-        </form>
-      </div>
-    </div>`;
-  $("#profile-form").oninput = () => (accountDirty = true);
-  $("#profile-form").onsubmit = async (event) => {
-    event.preventDefault();
-    const data = Object.fromEntries(new FormData(event.target));
-    try {
-      await set(ref(db, `hub/users/${user.uid}`), data);
-      await updateProfile(user, { displayName: data.username || null, photoURL: data.avatarUrl || null });
-      await set(ref(db, `hubDirectory/${user.uid}`), {
-        name: (data.username || user.email).slice(0, 80),
-        email: user.email,
-        avatar: data.avatarUrl || "",
-      });
-      accountDirty = false;
-      dispatchEvent(new Event("hub-profile"));
-      toast("Account saved.");
-      account();
-    } catch (error) {
-      fail(error);
-    }
-  };
-  $$("[data-pref]", view).forEach(
-    (i) =>
-      (i.onchange = () => {
-        const key = i.dataset.pref;
-        if (key === "animations") savePref("still", i.checked ? "0" : "1");
-        else if (key === "notify") savePref("notify", i.checked ? "1" : "0");
-        else savePref(key, i.value);
-        theme();
-      }),
+  $$("[data-status]").forEach(
+    (s) =>
+      (s.onchange = () =>
+        set(ref(db, `hub/logistics/${s.dataset.status}/status`), s.value).then(() => toast("Status updated."), fail)),
   );
-  $("#allow")?.addEventListener("click", async (event) => {
-    await Notification.requestPermission();
-    event.target.remove();
-  });
-  $("#password-form").onsubmit = async (event) => {
-    event.preventDefault();
-    const form = event.target;
-    try {
-      await reauthenticateWithCredential(
-        user,
-        EmailAuthProvider.credential(user.email, form.elements.old.value),
-      );
-      await updatePassword(user, form.elements.pw.value);
-      form.reset();
-      toast("Password updated.");
-    } catch (error) {
-      console.error(error);
-      toast("Password not changed. Check your current password.", "error");
-    }
-  };
 }
+
+export const logistics = {
+  render() {
+    view.innerHTML = `
+      ${head("Logistics", "Equipment and supplies", '<button type="button" class="b alt" id="lcsv">Export CSV</button><button type="button" class="b" id="ladd">Add item</button>')}
+      <div class="stats" id="lstats"></div>
+      <div class="split" id="lcharts"></div>
+      <section class="panel">
+        <div class="tabs" id="ltabs" role="tablist">${["", ...STATUS].map((s) => `<button type="button" role="tab" data-tab="${s}">${s || "All"} <i></i></button>`).join("")}</div>
+        <div class="filters"><input id="lf" type="search" placeholder="Search items, places, notes" aria-label="Search items" value="${esc(find)}">
+          <label class="inline">Sort by <select id="lsort">${["name", "category", "location", "quantity"].map((k) => `<option value="${k}" ${k === order ? "selected" : ""}>${label(k)}</option>`).join("")}</select></label></div>
+        <div id="items"></div>
+      </section>`;
+    $("#ladd").onclick = () => itemForm();
+    $("#lcsv").onclick = () => csv([ITEM.map(label), ...shownItems().map((x) => ITEM.map((k) => x[k]))], "logistics.csv");
+    $$("#ltabs button").forEach((b) => (b.onclick = () => ((tab = b.dataset.tab), inventory())));
+    $("#lf").oninput = (e) => ((find = e.target.value), inventory());
+    $("#lsort").onchange = (e) => ((order = e.target.value), inventory());
+    inventory();
+  },
+  refresh(source) {
+    if (source === "logistics" && $("#items")) inventory();
+  },
+};

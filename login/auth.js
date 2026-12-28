@@ -1,11 +1,18 @@
 import { app, DATABASE_URL } from "/js/firebase-init.js";
+import { roleFor } from "/hub/access.js";
 import {
   getAuth,
   signInWithEmailAndPassword,
   onAuthStateChanged,
   signOut,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getDatabase, ref, get } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+import {
+  getDatabase,
+  ref,
+  get,
+  set,
+  serverTimestamp,
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
 export const auth = getAuth(app);
 export const db = DATABASE_URL ? getDatabase(app, DATABASE_URL) : getDatabase(app);
@@ -13,7 +20,8 @@ export const db = DATABASE_URL ? getDatabase(app, DATABASE_URL) : getDatabase(ap
 const KEY = "929_login_at";
 const MAX = 8 * 3600 * 1000;
 
-export const expired = () => Date.now() - Number(localStorage.getItem(KEY) || 0) > MAX;
+export const signedInAt = () => Number(localStorage.getItem(KEY) || 0);
+export const expired = () => Date.now() - signedInAt() > MAX;
 
 export function login(email, password) {
   localStorage.setItem(KEY, Date.now());
@@ -22,14 +30,23 @@ export function login(email, password) {
 
 export function logout() {
   localStorage.removeItem(KEY);
+  localStorage.removeItem("929_sid");
   return signOut(auth);
 }
 
-export const storedRole = async (user) => (await get(ref(db, `hubRoles/${user.uid}`))).val();
+// "super", "admin", "officer", "user", or null when the account is not yet authorised.
+export async function roleOf(user) {
+  if (roleFor(user.uid)) return roleFor(user.uid);
+  return roleFor(user.uid, (await get(ref(db, `hubRoles/${user.uid}`))).val());
+}
 
-export const validRole = (role) => (role === "admin" || role === "user" ? role : null);
-
-export const roleOf = async (user) => validRole(await storedRole(user));
+// Lets the Super Administrator see who is waiting for access.
+export const requestAccess = (user) =>
+  set(ref(db, `hubRequests/${user.uid}`), {
+    email: user.email,
+    name: (user.displayName || "").slice(0, 80),
+    at: serverTimestamp(),
+  }).catch((error) => console.warn("Access request not recorded.", error));
 
 export const currentUser = () =>
   new Promise((done) => {
