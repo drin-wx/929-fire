@@ -20,6 +20,10 @@ export const state = {
   role: null,
   perms: {},
   members: [],
+  youth: [],
+  statsYouth: {},
+  notes: {},
+  hubDisabled: {},
   links: [],
   roster: {},
   contrib: {},
@@ -162,6 +166,7 @@ export const typing = () =>
 
 const ICONS = {
   dashboard: "M3 11l9-8 9 8v10h-6v-6H9v6H3z",
+  youth: "M12 10a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM5 21c0-9 14-9 14 0M12 13.5v4",
   members: "M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-8 14-8 14 0M17 4a4 4 0 010 7M18 14c3 1 4 3 4 7",
   documents: "M6 2h9l5 5v15H6zM14 2v6h6M9 13h8M9 17h8",
   audit: "M12 3a9 9 0 100 18 9 9 0 000-18zM9 16V8h3.5a2.5 2.5 0 010 5H9M7.5 10H17",

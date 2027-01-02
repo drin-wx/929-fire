@@ -16,7 +16,7 @@ const BASE = {
   cropLeft: 0, cropRight: 0, cropTop: 0, cropBottom: 0, margin: 0, marginColor: "#ffffff",
 };
 const SLIDERS = {
-  zoom: ["Zoom %", 10, 400], panX: ["Move left / right %", -100, 100], panY: ["Move up / down %", -100, 100],
+  zoom: ["Zoom %", 10, 400], panX: ["Move left / right %", -250, 250], panY: ["Move up / down %", -250, 250],
   rotate: ["Rotate °", -180, 180], brightness: ["Brightness", 0, 200], contrast: ["Contrast", 0, 200],
   saturation: ["Saturation", 0, 200], grayscale: ["Grayscale", 0, 100], blur: ["Standard blur (whole photo)", 0, 40],
   cropLeft: ["Crop left %", 0, 45], cropRight: ["Crop right %", 0, 45], cropTop: ["Crop top %", 0, 45],
@@ -30,6 +30,7 @@ let logo = null; // { img } – shared default for "Add 929 logo"
 let cur = 0;
 let selected = null; // id of the selected layer
 let panel = "layers";
+const PREVIEW = 1600; // longest side of the on-screen canvas; exports always use full size
 let counter = 0;
 
 const unit = () => ++counter;
@@ -52,8 +53,9 @@ function crop(p) {
 export function outputSize(p) {
   if (p.size !== "original") return p.size.split("x").map(Number);
   const c = crop(p);
-  const k = Math.min(1, 6000 / Math.max(c.w, c.h));
-  return [Math.round(c.w * k), Math.round(c.h * k)];
+  // Stay inside what phones can draw: 6000 px per side and about 16 megapixels in total.
+  const k = Math.min(1, 6000 / Math.max(c.w, c.h), Math.sqrt(16e6 / (c.w * c.h)));
+  return [Math.max(1, Math.round(c.w * k)), Math.max(1, Math.round(c.h * k))];
 }
 
 const canvasOf = (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h });
@@ -121,8 +123,11 @@ function geometry(layer, W, H, context) {
 }
 const font = (l, px) => `${l.italic ? "italic " : ""}${l.bold ? "800 " : "400 "}${px}px "${l.font}", sans-serif`;
 
-export function paint(p, canvas, guides = false) {
-  const [W, H] = outputSize(p);
+export function paint(p, canvas, guides = false, longest = 0) {
+  const [OW, OH] = outputSize(p);
+  const scale = longest ? Math.min(1, longest / Math.max(OW, OH)) : 1;
+  const W = Math.max(1, Math.round(OW * scale));
+  const H = Math.max(1, Math.round(OH * scale));
   if (canvas.width !== W) canvas.width = W;
   if (canvas.height !== H) canvas.height = H;
   const x = canvas.getContext("2d");
@@ -209,9 +214,21 @@ export function paint(p, canvas, guides = false) {
     x.lineDashOffset = W / 100;
     x.strokeStyle = "#e11d2e";
     x.strokeRect(-g.w / 2, -g.h / 2, g.w, g.h);
+    // Resize handle (bottom-right corner).
+    x.setLineDash([]);
+    x.beginPath();
+    x.arc(g.w / 2, g.h / 2, handleRadius(canvas), 0, Math.PI * 2);
+    x.fillStyle = "#e11d2e";
+    x.fill();
+    x.strokeStyle = "#fff";
+    x.stroke();
     x.restore();
   }
 }
+
+// Canvas pixels per screen pixel, so handles stay finger-sized at any zoom.
+const pixelRatio = (canvas) => canvas.width / (canvas.getBoundingClientRect().width || canvas.width);
+const handleRadius = (canvas) => 11 * pixelRatio(canvas);
 
 function shape(x, layer, g) {
   x.beginPath();
@@ -225,24 +242,60 @@ function shape(x, layer, g) {
 }
 
 /* ---------- layers ---------- */
-const layerName = (l) => (l.type === "logo" ? "Logo / image" : l.type === "text" ? `Text: ${l.text.slice(0, 18)}` : BLURS[l.shape]);
+const OVERLAYS = {
+  logo929: ["929 Logo", "/assets/img/logo-640.png"],
+  socmed: ["929 SocMed", "/assets/img/929-socmed.png"],
+  sec: ["SEC Registration Logo", "/assets/img/sec-145.svg"],
+};
+const loaded = {};
+const layerName = (l) => (l.type === "logo" ? l.name || "Custom logo" : l.type === "text" ? `Text: ${l.text.slice(0, 18)}` : BLURS[l.shape]);
+
+// Used until assets/img/929-socmed.png is added to the website.
+function socmedBadge() {
+  const badge = canvasOf(1100, 180);
+  const x = badge.getContext("2d");
+  x.fillStyle = "#c9101f";
+  x.beginPath();
+  x.arc(90, 90, 90, Math.PI / 2, Math.PI * 1.5);
+  x.arc(1010, 90, 90, Math.PI * 1.5, Math.PI / 2);
+  x.fill();
+  x.fillStyle = "#fff";
+  x.textAlign = "center";
+  x.textBaseline = "middle";
+  x.font = '800 64px "Montserrat", sans-serif';
+  x.fillText("facebook.com/929Volunteers", 550, 94, 1000);
+  return badge;
+}
+
+async function overlayImage(key) {
+  if (loaded[key]) return loaded[key];
+  try {
+    loaded[key] = await loadImage(OVERLAYS[key][1]);
+  } catch (error) {
+    if (key !== "socmed") throw error;
+    await document.fonts.ready;
+    loaded[key] = socmedBadge();
+  }
+  return loaded[key];
+}
 
 function addLayer(data) {
   const layer = { id: unit(), x: 0.5, y: 0.5, angle: 0, opacity: 100, ...data };
   photos[cur].layers.push(layer);
   selected = layer.id;
   panel = "layers";
-  photo.render();
+  refreshEditor();
 }
 
-const addLogo = (img) => addLayer({ type: "logo", img, size: 0.18, x: 0.12, y: 0.15 });
+const addLogo = (img, name, place = {}) =>
+  addLayer({ type: "logo", img, name, size: 0.2, x: 0.14, y: 0.16, ...place });
 const addText = () =>
   addLayer({ type: "text", text: "Your text", size: 0.07, y: 0.85, color: "#ffffff", font: "Montserrat", bold: true, italic: false, outline: true, outlineColor: "#000000" });
 const addBlur = (shapeName) => addLayer({ type: "blur", shape: shapeName, size: 0.25, tall: 0.7, strength: 24 });
 
 function align(p, layer, where) {
   const canvas = $("#cv");
-  const [W, H] = outputSize(p);
+  const [W, H] = [canvas.width, canvas.height];
   const g = geometry(layer, W, H, canvas.getContext("2d"));
   const gap = (layer.gap ?? 3) / 100;
   const mx = (g.w / 2 + gap * W) / W;
@@ -252,21 +305,30 @@ function align(p, layer, where) {
   layer.y = v === "top" ? my : v === "bottom" ? 1 - my : 0.5;
 }
 
+const current = () => photos[cur]?.layers.find((l) => l.id === selected);
+
 /* ---------- controls ---------- */
+const round = (v) => Math.round(v * 10) / 10;
 const range = (key, title, min, max, value, step = 1) =>
-  `<label>${title} <output>${Math.round(value)}</output><input type="range" data-k="${key}" min="${min}" max="${max}" step="${step}" value="${value}"></label>`;
+  `<div class="slider"><span>${title}</span>
+    <input type="number" inputmode="decimal" data-num="${key}" min="${min}" max="${max}" step="${step}" value="${round(value)}" aria-label="${title} value">
+    <button type="button" data-step-key="${key}" data-by="${-step}" aria-label="Decrease ${title}">−</button>
+    <input type="range" data-k="${key}" min="${min}" max="${max}" step="${step}" value="${value}" aria-label="${title}">
+    <button type="button" data-step-key="${key}" data-by="${step}" aria-label="Increase ${title}">+</button></div>`;
+
+const ALIGNMENTS = ["top-left", "top-center", "top-right", "middle-left", "middle-center", "middle-right", "bottom-left", "bottom-center", "bottom-right"];
 
 function layerControls(l) {
-  if (!l) return '<p class="hint">Add a logo, text or blur area, then drag it on the picture.</p>';
+  if (!l) return '<p class="hint">Add an overlay, then drag it on the picture. Use the corner handle, the mouse wheel or two fingers to resize it.</p>';
   const common = `
-    <h4>Position</h4>
-    <div class="align-grid">${["top-left", "top-center", "top-right", "middle-left", "middle-center", "middle-right", "bottom-left", "bottom-center", "bottom-right"].map((w) => `<button type="button" data-align="${w}" aria-label="Align ${w.replace("-", " ")}" title="${w.replace("-", " ")}"></button>`).join("")}</div>
-    ${range("gap", "Edge margin %", 0, 15, l.gap ?? 3, 0.5)}
+    <h4>Size and position</h4>
+    ${range("size", "Size %", 2, 150, l.size * 100)}
     ${range("x", "Horizontal %", 0, 100, l.x * 100)}
     ${range("y", "Vertical %", 0, 100, l.y * 100)}
-    ${range("size", "Size %", 2, 100, l.size * 100)}
+    <div class="align-row"><div class="align-grid">${ALIGNMENTS.map((w) => `<button type="button" data-align="${w}" aria-label="Align ${w.replace("-", " ")}" title="${w.replace("-", " ")}"></button>`).join("")}</div><p class="hint">Snap to a corner, edge or the centre.</p></div>
+    ${range("gap", "Edge margin %", 0, 15, l.gap ?? 3, 0.5)}
     ${l.type === "blur" ? "" : range("angle", "Rotate °", -180, 180, l.angle) + range("opacity", "Opacity %", 10, 100, l.opacity)}`;
-  if (l.type === "logo") return `<label class="file b alt">Replace image<input type="file" accept="image/*" id="swap"></label>${common}`;
+  if (l.type === "logo") return `<label class="file b alt wide">Replace image<input type="file" accept="image/*" id="swap"></label>${common}`;
   if (l.type === "text")
     return `
       <label>Text<textarea data-k="text" rows="2" maxlength="300">${esc(l.text)}</textarea></label>
@@ -280,40 +342,105 @@ function layerControls(l) {
   return `${range("strength", "Blur strength", 2, 80, l.strength)}${l.shape === "box" ? range("tall", "Box height %", 20, 200, l.tall * 100) : ""}${common}`;
 }
 
+let format = "png";
+let scope = "one";
+let quality = 95;
+
 function panelBody(p) {
   if (panel === "layers") {
-    const layer = p.layers.find((l) => l.id === selected);
     return `
       <div class="add-row">
-        <label class="file b">${icon("plus")} Upload logo / image<input type="file" accept="image/*" id="logo-up"></label>
-        <button type="button" class="b alt" id="add-929">929 logo</button>
+        ${Object.entries(OVERLAYS).map(([k, [title]]) => `<button type="button" class="b alt" data-overlay="${k}">${title}</button>`).join("")}
+        <label class="file b">${icon("plus")} Custom Logo Upload<input type="file" accept="image/*" id="logo-up"></label>
+      </div>
+      <div class="add-row small">
         <button type="button" class="b alt" id="add-text">${icon("text")} Text</button>
         ${Object.entries(BLURS).map(([k, t]) => `<button type="button" class="b alt" data-blur="${k}">${t}</button>`).join("")}
       </div>
       ${p.layers.length ? `<ul class="layers">${p.layers.map((l) => `<li class="${l.id === selected ? "on" : ""}"><button type="button" data-layer="${l.id}">${esc(layerName(l))}</button><button type="button" data-kill="${l.id}" aria-label="Remove ${esc(layerName(l))}">${icon("close")}</button></li>`).join("")}</ul>` : ""}
-      ${layerControls(layer)}
-      ${p.layers.length ? '<button type="button" class="b alt wide" id="to-all">Copy these layers to all photos</button>' : ""}`;
+      ${layerControls(current())}
+      ${p.layers.length ? '<button type="button" class="b alt wide" id="to-all">Copy these overlays to all photos</button>' : ""}`;
   }
   const slide = (k) => range(k, SLIDERS[k][0], SLIDERS[k][1], SLIDERS[k][2], p[k]);
   if (panel === "crop")
     return `
-      <h4>Crop to a shape</h4><div class="row">${Object.keys(RATIOS).map((r) => `<button type="button" class="b alt" data-ratio="${r}">${r}</button>`).join("")}</div>
+      <p class="hint">Drag the box or its handles on the picture, choose a shape, or type exact percentages.</p>
+      <div class="chips">${Object.keys(RATIOS).map((r) => `<button type="button" class="b alt" data-ratio="${r}">${r}</button>`).join("")}</div>
       ${["cropLeft", "cropRight", "cropTop", "cropBottom"].map(slide).join("")}
       <h4>Frame and margin</h4>${slide("margin")}<label class="inline">Margin color <input type="color" data-k="marginColor" value="${p.marginColor}"></label>`;
   if (panel === "position")
     return `
       <label>Picture size<select data-k="size">${Object.entries(SIZES).map(([k, t]) => `<option value="${k}" ${k === p.size ? "selected" : ""}>${t}</option>`).join("")}</select></label>
-      <div class="row"><button type="button" class="b alt" data-do="contain">Fit whole photo</button><button type="button" class="b alt" data-do="cover">Fill frame</button><button type="button" class="b alt" data-do="center">Center</button><button type="button" class="b alt" data-do="turn">Rotate 90°</button><button type="button" class="b alt" data-do="flip">Flip</button></div>
+      <div class="chips"><button type="button" class="b alt" data-do="contain">Fit whole photo</button><button type="button" class="b alt" data-do="cover">Fill frame</button><button type="button" class="b alt" data-do="center">Center</button><button type="button" class="b alt" data-do="turn">Rotate 90°</button><button type="button" class="b alt" data-do="flip">Flip</button></div>
       ${["zoom", "panX", "panY", "rotate"].map(slide).join("")}`;
-  return ["brightness", "contrast", "saturation", "grayscale", "blur"].map(slide).join("");
+  if (panel === "adjust") return ["brightness", "contrast", "saturation", "grayscale", "blur"].map(slide).join("");
+  return `
+    <label>Photos<select id="which">${[["one", "This photo only"], ["sel", "Ticked photos"], ["all", "All photos"]].map(([v, t]) => `<option value="${v}" ${v === scope ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+    <label>Format<select id="fmt">${[["png", "PNG"], ["jpeg", "JPEG / JPG"]].map(([v, t]) => `<option value="${v}" ${v === format ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+    <label>JPEG quality <output id="qv">${quality}</output><input type="range" id="quality" min="50" max="100" value="${quality}"></label>
+    <button type="button" class="b wide big" id="exp">Export</button>`;
 }
+
+/* ---------- drawing ---------- */
+const cropping = () => panel === "crop";
+
+// Crop view: the whole photo, with the kept area highlighted.
+function paintCrop(p, canvas) {
+  const k = Math.min(1, PREVIEW / Math.max(p.img.width, p.img.height));
+  const W = Math.round(p.img.width * k);
+  const H = Math.round(p.img.height * k);
+  if (canvas.width !== W) canvas.width = W;
+  if (canvas.height !== H) canvas.height = H;
+  const x = canvas.getContext("2d");
+  x.clearRect(0, 0, W, H);
+  x.drawImage(p.img, 0, 0, W, H);
+  const b = cropBox(p, W, H);
+  x.fillStyle = "rgba(0,0,0,.62)";
+  x.beginPath();
+  x.rect(0, 0, W, H);
+  x.rect(b.x, b.y, b.w, b.h);
+  x.fill("evenodd");
+  const unitPx = pixelRatio(canvas);
+  x.strokeStyle = "#fff";
+  x.lineWidth = 2 * unitPx;
+  x.strokeRect(b.x, b.y, b.w, b.h);
+  x.lineWidth = unitPx;
+  x.globalAlpha = 0.5;
+  for (const t of [1 / 3, 2 / 3]) {
+    x.beginPath();
+    x.moveTo(b.x + b.w * t, b.y);
+    x.lineTo(b.x + b.w * t, b.y + b.h);
+    x.moveTo(b.x, b.y + b.h * t);
+    x.lineTo(b.x + b.w, b.y + b.h * t);
+    x.stroke();
+  }
+  x.globalAlpha = 1;
+  x.fillStyle = "#e11d2e";
+  for (const hx of [b.x, b.x + b.w / 2, b.x + b.w])
+    for (const hy of [b.y, b.y + b.h / 2, b.y + b.h]) {
+      if (hx === b.x + b.w / 2 && hy === b.y + b.h / 2) continue;
+      x.beginPath();
+      x.arc(hx, hy, 8 * unitPx, 0, Math.PI * 2);
+      x.fill();
+      x.stroke();
+    }
+}
+const cropBox = (p, W, H) => ({
+  x: (p.cropLeft / 100) * W,
+  y: (p.cropTop / 100) * H,
+  w: W * (1 - (p.cropLeft + p.cropRight) / 100),
+  h: H * (1 - (p.cropTop + p.cropBottom) / 100),
+});
 
 function draw() {
   const p = photos[cur];
   const canvas = $("#cv");
   if (!p || !canvas) return;
-  paint(p, canvas, true);
-  $("#dims").textContent = `${canvas.width} × ${canvas.height} px`;
+  if (cropping()) paintCrop(p, canvas);
+  else paint(p, canvas, true, PREVIEW);
+  const [w, h] = outputSize(p);
+  $("#dims").textContent = `${w} × ${h} px`;
+  $("#zoomlabel").textContent = current() && !cropping() ? `${Math.round(current().size * 100)}%` : `${Math.round(p.zoom)}%`;
 }
 
 let frame = 0;
@@ -322,38 +449,72 @@ const redraw = () => {
   frame = requestAnimationFrame(draw);
 };
 
+const limits = (key) => (key === "size" ? [2, 150] : SLIDERS[key] ? SLIDERS[key].slice(1) : null);
+
+// Writes one control's value into the photo or the selected overlay.
+function apply(key, value) {
+  const layer = panel === "layers" && current();
+  const target = layer || photos[cur];
+  target[key] = layer && ["x", "y", "size", "tall"].includes(key) ? value / 100 : value;
+  redraw();
+}
+
 function controls() {
   const p = photos[cur];
   const box = $("#panel");
+  if (!p || !box) return;
+  const scroll = box.scrollTop;
   box.innerHTML = panelBody(p);
+  box.scrollTop = scroll;
+
   $$("[data-k]", box).forEach((input) => {
-    input[input.type === "range" || input.tagName === "TEXTAREA" || input.type === "color" ? "oninput" : "onchange"] = () => {
-      const k = input.dataset.k;
-      const layer = panel === "layers" && p.layers.find((l) => l.id === selected);
-      const target = layer || p;
-      let value = input.type === "checkbox" ? input.checked : input.type === "range" ? Number(input.value) : input.value;
-      if (layer && ["x", "y", "size", "tall"].includes(k)) value /= 100;
-      target[k] = value;
-      const out = input.parentElement.querySelector("output");
-      if (out) out.textContent = Math.round(input.value);
-      redraw();
+    const live = input.type === "range" || input.tagName === "TEXTAREA" || input.type === "color";
+    input[live ? "oninput" : "onchange"] = () => {
+      const value = input.type === "checkbox" ? input.checked : input.type === "range" ? Number(input.value) : input.value;
+      apply(input.dataset.k, value);
+      const number = $(`[data-num="${input.dataset.k}"]`, box);
+      if (number) number.value = round(value);
     };
   });
-  $$("[data-layer]", box).forEach((b) => (b.onclick = () => ((selected = +b.dataset.layer), controls(), draw())));
-  $$("[data-kill]", box).forEach(
-    (b) =>
-      (b.onclick = () => {
-        p.layers = p.layers.filter((l) => l.id !== +b.dataset.kill);
-        if (selected === +b.dataset.kill) selected = null;
-        controls();
-        draw();
+  const setNumber = (key, value) => {
+    const slider = $(`input[type=range][data-k="${key}"]`, box);
+    const v = clamp(value, +slider.min, +slider.max);
+    slider.value = v;
+    $(`[data-num="${key}"]`, box).value = round(v);
+    apply(key, v);
+  };
+  $$("[data-num]", box).forEach(
+    (input) =>
+      (input.onchange = () => {
+        if (input.value !== "" && Number.isFinite(+input.value)) setNumber(input.dataset.num, +input.value);
+        else input.value = round($(`input[type=range][data-k="${input.dataset.num}"]`, box).value);
       }),
   );
+  $$("[data-step-key]", box).forEach(
+    (b) => (b.onclick = () => setNumber(b.dataset.stepKey, +$(`[data-num="${b.dataset.stepKey}"]`, box).value + +b.dataset.by)),
+  );
+
+  $$("[data-layer]", box).forEach((b) => (b.onclick = () => ((selected = +b.dataset.layer), controls(), draw())));
+  $$("[data-kill]", box).forEach((b) => (b.onclick = () => removeLayer(+b.dataset.kill)));
   $$("[data-blur]", box).forEach((b) => (b.onclick = () => addBlur(b.dataset.blur)));
+  $$("[data-overlay]", box).forEach(
+    (b) =>
+      (b.onclick = async () => {
+        const key = b.dataset.overlay;
+        b.disabled = true;
+        try {
+          const img = await overlayImage(key);
+          addLogo(img, OVERLAYS[key][0], key === "socmed" ? { size: 0.4, x: 0.5, y: 0.92 } : key === "sec" ? { x: 0.86, y: 0.16 } : {});
+        } catch {
+          toast(`The ${OVERLAYS[key][0]} image could not be loaded.`, "error");
+          b.disabled = false;
+        }
+      }),
+  );
   $$("[data-align]", box).forEach(
     (b) =>
       (b.onclick = () => {
-        align(p, p.layers.find((l) => l.id === selected), b.dataset.align);
+        align(p, current(), b.dataset.align);
         controls();
         draw();
       }),
@@ -367,8 +528,8 @@ function controls() {
           const actual = p.img.width / p.img.height;
           if (actual > ratio) p.cropLeft = p.cropRight = ((1 - ratio / actual) / 2) * 100;
           else p.cropTop = p.cropBottom = ((1 - actual / ratio) / 2) * 100;
-          p.size = "original";
         }
+        p.size = "original";
         controls();
         draw();
       }),
@@ -385,112 +546,322 @@ function controls() {
         draw();
       }),
   );
-  const file = async (input, apply) => {
+  const file = async (input, use) => {
     const chosen = input.files[0];
     if (!chosen) return;
     try {
-      apply(await loadImage(URL.createObjectURL(chosen)));
+      use(await loadImage(URL.createObjectURL(chosen)));
     } catch {
       toast("Cannot open " + chosen.name, "error");
     }
   };
-  $("#logo-up", box)?.addEventListener("change", (e) => file(e.target, addLogo));
+  $("#logo-up", box)?.addEventListener("change", (e) => file(e.target, (img) => addLogo(img, "Custom logo")));
   $("#swap", box)?.addEventListener("change", (e) =>
     file(e.target, (img) => {
-      p.layers.find((l) => l.id === selected).img = img;
+      Object.assign(current(), { img, name: "Custom logo" });
+      controls();
       draw();
       toast("Image replaced.");
     }),
   );
-  $("#add-929", box)?.addEventListener("click", async () => {
-    logo ||= await loadImage("/assets/img/logo-640.png");
-    addLogo(logo);
-  });
   $("#add-text", box)?.addEventListener("click", addText);
   $("#to-all", box)?.addEventListener("click", () => {
     photos.forEach((q) => q !== p && (q.layers = p.layers.map((l) => ({ ...l, id: unit() }))));
-    toast("Layers copied to all photos.");
+    toast("Overlays copied to all photos.");
   });
+  $("#which", box)?.addEventListener("change", (e) => (scope = e.target.value));
+  $("#fmt", box)?.addEventListener("change", (e) => (format = e.target.value));
+  $("#quality", box)?.addEventListener("input", (e) => ($("#qv", box).textContent = quality = Number(e.target.value)));
+  $("#exp", box)?.addEventListener("click", (e) => exportPhotos(e.currentTarget));
 }
 
-/* ---------- dragging ---------- */
+function removeLayer(id) {
+  const p = photos[cur];
+  p.layers = p.layers.filter((l) => l.id !== id);
+  if (selected === id) selected = null;
+  controls();
+  draw();
+}
+
+// Updates the panel and canvas without rebuilding the whole page.
+function refreshEditor() {
+  tabs();
+  controls();
+  draw();
+}
+
+/* ---------- direct manipulation: mouse, touch and pen ---------- */
+const within = (layer, at, canvas, pad = 0) => {
+  const g = geometry(layer, canvas.width, canvas.height, canvas.getContext("2d"));
+  const a = (-(layer.angle || 0) * Math.PI) / 180;
+  const dx = at.x - g.cx;
+  const dy = at.y - g.cy;
+  const min = 22 * pixelRatio(canvas); // small overlays stay easy to grab
+  return (
+    Math.abs(dx * Math.cos(a) - dy * Math.sin(a)) <= Math.max(g.w / 2, min) + pad &&
+    Math.abs(dx * Math.sin(a) + dy * Math.cos(a)) <= Math.max(g.h / 2, min) + pad
+  );
+};
+// Topmost first: text and logos sit above blur areas.
+const hitLayer = (at, canvas) =>
+  [...photos[cur].layers.filter((l) => l.type === "blur"), ...photos[cur].layers.filter((l) => l.type !== "blur")]
+    .reverse()
+    .find((l) => within(l, at, canvas));
+
+const onHandle = (layer, at, canvas) => {
+  const g = geometry(layer, canvas.width, canvas.height, canvas.getContext("2d"));
+  const a = ((layer.angle || 0) * Math.PI) / 180;
+  const hx = g.cx + (g.w / 2) * Math.cos(a) - (g.h / 2) * Math.sin(a);
+  const hy = g.cy + (g.w / 2) * Math.sin(a) + (g.h / 2) * Math.cos(a);
+  return Math.hypot(at.x - hx, at.y - hy) <= 24 * pixelRatio(canvas);
+};
+
+// Zooms the photo while keeping the picture under `at` in place.
+function zoomPhoto(p, canvas, zoom, at, from = { zoom: p.zoom, panX: p.panX, panY: p.panY }, anchor = at) {
+  const margin = (p.margin / 100) * Math.min(canvas.width, canvas.height);
+  const iw = canvas.width - margin * 2;
+  const ih = canvas.height - margin * 2;
+  p.zoom = clamp(zoom, SLIDERS.zoom[1], SLIDERS.zoom[2]);
+  const f = p.zoom / from.zoom;
+  const cx = margin + iw / 2 + (from.panX / 100) * iw;
+  const cy = margin + ih / 2 + (from.panY / 100) * ih;
+  p.panX = clamp(((at.x + (cx - anchor.x) * f - margin - iw / 2) / iw) * 100, SLIDERS.panX[1], SLIDERS.panX[2]);
+  p.panY = clamp(((at.y + (cy - anchor.y) * f - margin - ih / 2) / ih) * 100, SLIDERS.panY[1], SLIDERS.panY[2]);
+}
+
+function dragCrop(p, canvas, start, at) {
+  const dx = ((at.x - start.at.x) / canvas.width) * 100;
+  const dy = ((at.y - start.at.y) / canvas.height) * 100;
+  const c = start.crop;
+  const MAX = SLIDERS.cropLeft[2];
+  if (start.edge === "move") {
+    const mx = clamp(dx, Math.max(-c.cropLeft, c.cropRight - MAX), Math.min(c.cropRight, MAX - c.cropLeft));
+    const my = clamp(dy, Math.max(-c.cropTop, c.cropBottom - MAX), Math.min(c.cropBottom, MAX - c.cropTop));
+    Object.assign(p, { cropLeft: c.cropLeft + mx, cropRight: c.cropRight - mx, cropTop: c.cropTop + my, cropBottom: c.cropBottom - my });
+  } else {
+    if (start.edge.includes("l")) p.cropLeft = clamp(c.cropLeft + dx, 0, MAX);
+    if (start.edge.includes("r")) p.cropRight = clamp(c.cropRight - dx, 0, MAX);
+    if (start.edge.includes("t")) p.cropTop = clamp(c.cropTop + dy, 0, MAX);
+    if (start.edge.includes("b")) p.cropBottom = clamp(c.cropBottom - dy, 0, MAX);
+  }
+  p.size = "original"; // the result is exactly what is inside the box
+}
+
+function cropEdge(p, canvas, at) {
+  const b = cropBox(p, canvas.width, canvas.height);
+  const reach = 26 * pixelRatio(canvas);
+  if (at.x < b.x - reach || at.x > b.x + b.w + reach || at.y < b.y - reach || at.y > b.y + b.h + reach) return null;
+  const dl = Math.abs(at.x - b.x), dr = Math.abs(at.x - b.x - b.w);
+  const dt = Math.abs(at.y - b.y), db = Math.abs(at.y - b.y - b.h);
+  const edge = (Math.min(dt, db) <= reach ? (dt < db ? "t" : "b") : "") + (Math.min(dl, dr) <= reach ? (dl < dr ? "l" : "r") : "");
+  return edge || "move";
+}
+
 function bindCanvas(canvas) {
-  let drag = null;
+  const pointers = new Map();
+  let gesture = null;
+  let changed = false;
+
   const point = (e) => {
     const r = canvas.getBoundingClientRect();
     return { x: ((e.clientX - r.left) * canvas.width) / r.width, y: ((e.clientY - r.top) * canvas.height) / r.height };
   };
-  canvas.onpointerdown = (e) => {
+  const snapshot = (layer) => ({ x: layer.x, y: layer.y, size: layer.size, angle: layer.angle || 0 });
+  const photoState = (p) => ({ zoom: p.zoom, panX: p.panX, panY: p.panY });
+  const pair = () => {
+    const [a, b] = [...pointers.values()];
+    return {
+      mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+      dist: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)),
+      turn: (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI,
+      a,
+      b,
+    };
+  };
+
+  function startPinch() {
+    if (cropping()) return (gesture = null);
     const p = photos[cur];
-    const at = point(e);
-    const context = canvas.getContext("2d");
-    // Topmost first: text and logos sit above blur areas.
-    const ordered = [...p.layers.filter((l) => l.type === "blur"), ...p.layers.filter((l) => l.type !== "blur")].reverse();
-    const hit = ordered.find((l) => {
-      const g = geometry(l, canvas.width, canvas.height, context);
-      const a = (-(l.angle || 0) * Math.PI) / 180;
-      const dx = at.x - g.cx;
-      const dy = at.y - g.cy;
-      return (
-        Math.abs(dx * Math.cos(a) - dy * Math.sin(a)) <= Math.max(g.w / 2, 20) &&
-        Math.abs(dx * Math.sin(a) + dy * Math.cos(a)) <= Math.max(g.h / 2, 20)
-      );
-    });
-    selected = hit ? hit.id : null;
-    drag = hit ? { layer: hit, x: hit.x, y: hit.y, at } : { x: p.panX, y: p.panY, at };
-    if (hit) panel = "layers";
+    const two = pair();
+    const active = current();
+    const layer =
+      hitLayer(two.a, canvas) || hitLayer(two.b, canvas) ||
+      (active && within(active, two.mid, canvas, 60 * pixelRatio(canvas)) ? active : null);
+    if (layer) selected = layer.id;
+    gesture = { type: "pinch", layer, from: layer ? snapshot(layer) : photoState(p), ...two };
+  }
+
+  function startDrag(at) {
+    const p = photos[cur];
+    if (cropping()) {
+      const edge = cropEdge(p, canvas, at);
+      gesture = edge && { type: "crop", edge, at, crop: { cropLeft: p.cropLeft, cropRight: p.cropRight, cropTop: p.cropTop, cropBottom: p.cropBottom } };
+      return;
+    }
+    const active = current();
+    if (active && onHandle(active, at, canvas)) {
+      const g = geometry(active, canvas.width, canvas.height, canvas.getContext("2d"));
+      gesture = { type: "resize", layer: active, size: active.size, dist: Math.max(1, Math.hypot(at.x - g.cx, at.y - g.cy)), cx: g.cx, cy: g.cy, at };
+      return;
+    }
+    const hit = hitLayer(at, canvas);
+    if (hit) {
+      selected = hit.id;
+      panel = "layers";
+    }
+    gesture = { type: hit ? "layer" : "photo", layer: hit, from: hit ? snapshot(hit) : photoState(p), at };
+  }
+
+  canvas.onpointerdown = (e) => {
+    if (e.button > 0 || pointers.size >= 2) return;
     canvas.setPointerCapture(e.pointerId);
-    tabs();
-    controls();
+    pointers.set(e.pointerId, point(e));
+    if (pointers.size === 2) startPinch();
+    else {
+      changed = false;
+      startDrag(point(e));
+    }
     draw();
   };
+
   canvas.onpointermove = (e) => {
-    if (!drag) return;
-    const p = photos[cur];
     const at = point(e);
-    const dx = (at.x - drag.at.x) / canvas.width;
-    const dy = (at.y - drag.at.y) / canvas.height;
-    if (drag.layer) {
-      drag.layer.x = clamp(drag.x + dx, 0, 1);
-      drag.layer.y = clamp(drag.y + dy, 0, 1);
+    if (!pointers.has(e.pointerId)) {
+      // Cursor feedback for mouse users.
+      if (cropping()) canvas.style.cursor = { t: "ns-resize", b: "ns-resize", l: "ew-resize", r: "ew-resize", tl: "nwse-resize", br: "nwse-resize", tr: "nesw-resize", bl: "nesw-resize", move: "move" }[cropEdge(photos[cur], canvas, at)] || "default";
+      else canvas.style.cursor = current() && onHandle(current(), at, canvas) ? "nwse-resize" : hitLayer(at, canvas) ? "move" : "grab";
+      return;
+    }
+    pointers.set(e.pointerId, at);
+    if (!gesture) return;
+    const p = photos[cur];
+    const g = gesture;
+    if (g.at && Math.hypot(at.x - g.at.x, at.y - g.at.y) < 4 * pixelRatio(canvas) && !changed) return; // a tap, not a drag
+    changed = true;
+    if (g.type === "pinch") {
+      if (pointers.size < 2) return;
+      const now = pair();
+      const factor = now.dist / g.dist;
+      if (g.layer) {
+        let turn = now.turn - g.turn;
+        turn = ((turn + 540) % 360) - 180;
+        g.layer.size = clamp(g.from.size * factor, 0.02, 1.5);
+        g.layer.x = clamp(g.from.x + (now.mid.x - g.mid.x) / canvas.width, 0, 1);
+        g.layer.y = clamp(g.from.y + (now.mid.y - g.mid.y) / canvas.height, 0, 1);
+        if (g.layer.type !== "blur" && Math.abs(turn) > 8)
+          g.layer.angle = Math.round((((g.from.angle + turn + 540) % 360) - 180));
+      } else zoomPhoto(p, canvas, g.from.zoom * factor, now.mid, g.from, g.mid);
+    } else if (g.type === "resize") {
+      g.layer.size = clamp((g.size * Math.hypot(at.x - g.cx, at.y - g.cy)) / g.dist, 0.02, 1.5);
+    } else if (g.type === "crop") {
+      dragCrop(p, canvas, g, at);
+    } else if (g.type === "layer") {
+      g.layer.x = clamp(g.from.x + (at.x - g.at.x) / canvas.width, 0, 1);
+      g.layer.y = clamp(g.from.y + (at.y - g.at.y) / canvas.height, 0, 1);
     } else {
-      p.panX = clamp(drag.x + dx * 100, -100, 100);
-      p.panY = clamp(drag.y + dy * 100, -100, 100);
+      const margin = (p.margin / 100) * Math.min(canvas.width, canvas.height);
+      p.panX = clamp(g.from.panX + ((at.x - g.at.x) / (canvas.width - margin * 2)) * 100, SLIDERS.panX[1], SLIDERS.panX[2]);
+      p.panY = clamp(g.from.panY + ((at.y - g.at.y) / (canvas.height - margin * 2)) * 100, SLIDERS.panY[1], SLIDERS.panY[2]);
     }
     redraw();
   };
-  canvas.onpointerup = canvas.onpointercancel = () => {
-    if (!drag) return;
-    drag = null;
+
+  canvas.onpointerup = canvas.onpointercancel = (e) => {
+    if (!pointers.delete(e.pointerId)) return;
+    if (pointers.size === 1) {
+      // One finger stays down after a pinch: carry on moving the same thing without a jump.
+      const at = [...pointers.values()][0];
+      const layer = gesture?.layer;
+      gesture = cropping() ? null : { type: layer ? "layer" : "photo", layer, from: layer ? snapshot(layer) : photoState(photos[cur]), at };
+      return;
+    }
+    // A tap on empty space clears the selection.
+    if (!changed && gesture?.type === "photo") selected = null;
+    gesture = null;
     controls();
+    draw();
   };
+
+  // Mouse wheel / trackpad: resizes the overlay under the pointer, otherwise zooms the photo.
+  let settle = 0;
+  canvas.addEventListener(
+    "wheel",
+    (e) => {
+      if (cropping()) return;
+      e.preventDefault();
+      const at = point(e);
+      const factor = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 16 : 1) * 0.0015);
+      const layer = hitLayer(at, canvas);
+      if (layer) {
+        selected = layer.id;
+        layer.size = clamp(layer.size * factor, 0.02, 1.5);
+      } else zoomPhoto(photos[cur], canvas, photos[cur].zoom * factor, at);
+      redraw();
+      clearTimeout(settle);
+      settle = setTimeout(controls, 200);
+    },
+    { passive: false },
+  );
+
+  canvas.onkeydown = (e) => {
+    const layer = current();
+    const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (move) {
+      if (layer) {
+        layer.x = clamp(layer.x + move[0] * 0.01, 0, 1);
+        layer.y = clamp(layer.y + move[1] * 0.01, 0, 1);
+      } else {
+        photos[cur].panX += move[0];
+        photos[cur].panY += move[1];
+      }
+    } else if (e.key === "+" || e.key === "=" || e.key === "-") nudgeZoom(e.key === "-" ? 1 / 1.1 : 1.1);
+    else if ((e.key === "Delete" || e.key === "Backspace") && layer) removeLayer(layer.id);
+    else return;
+    e.preventDefault();
+    controls();
+    draw();
+  };
+}
+
+// The − and + buttons act on the selected overlay, or on the photo when nothing is selected.
+function nudgeZoom(factor) {
+  const p = photos[cur];
+  const canvas = $("#cv");
+  const layer = current();
+  if (layer) layer.size = clamp(layer.size * factor, 0.02, 1.5);
+  else zoomPhoto(p, canvas, p.zoom * factor, { x: canvas.width / 2, y: canvas.height / 2 });
+  controls();
+  draw();
 }
 
 function tabs() {
   $$("[data-tab]").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === panel));
+  $(".editor")?.classList.toggle("cropping", cropping());
 }
 
 async function addFiles(files) {
   const room = 50 - photos.length;
   if (files.length > room) toast(`Up to 50 photos only. ${room} more can be added.`, "warn");
+  let added = 0;
   for (const file of files.slice(0, room)) {
     try {
       const img = await loadImage(URL.createObjectURL(file));
       photos.push({ img, name: file.name.replace(/\.[^.]+$/, ""), ...BASE, layers: [] });
       cur = photos.length - 1;
+      added++;
     } catch {
       toast("Cannot open " + file.name, "error");
     }
   }
   selected = null;
-  if ($("#up")) photo.render();
+  if (!$("#up")) return;
+  photo.render();
+  // Bring the canvas and its tools into view together.
+  if (added) $(".editor").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 async function exportPhotos(button) {
-  const which = $("#which").value;
-  const list = which === "all" ? [...photos] : which === "one" ? [photos[cur]] : photos.filter((q) => q.sel);
-  const format = $("#fmt").value;
-  const quality = Number($("#quality").value) / 100;
+  const list = scope === "all" ? [...photos] : scope === "one" ? [photos[cur]] : photos.filter((q) => q.sel);
   if (!list.length) return toast("Tick at least one photo.", "warn");
   button.disabled = true;
   try {
@@ -507,7 +878,7 @@ async function exportPhotos(button) {
         x.fillRect(0, 0, out.width, out.height);
         x.drawImage(canvas, 0, 0);
       }
-      const blob = await new Promise((done) => out.toBlob(done, "image/" + format, quality));
+      const blob = await new Promise((done) => out.toBlob(done, "image/" + format, quality / 100));
       if (!blob) throw new Error("This picture is too large for this device.");
       const url = URL.createObjectURL(blob);
       download(url, `929-${q.name}-${photos.indexOf(q) + 1}.${format === "png" ? "png" : "jpg"}`);
@@ -523,12 +894,14 @@ async function exportPhotos(button) {
   button.textContent = "Export";
 }
 
+const TABS = [["layers", "Overlays"], ["position", "Position"], ["crop", "Crop"], ["adjust", "Adjust"], ["export", "Export"]];
+
 export const photo = {
   render() {
     cur = clamp(cur, 0, Math.max(photos.length - 1, 0));
     const p = photos[cur];
     view.innerHTML = `
-      ${head("Photo Editor", "Your photos stay on this device")}
+      ${head("Photo Editor", "Photo Canvas Editor · your photos stay on this device")}
       <label class="drop ${p ? "slim" : ""}" id="drop">${icon("photo", "big")}<input type="file" id="up" accept="image/*" multiple>
         <b>${p ? "Add more photos" : "Drop photos here or tap to choose"}</b><small>Up to 50 photos</small></label>
       ${photos.length ? `<div id="gal">${photos.map((q, i) => `<figure class="${i === cur ? "on" : ""}"><img src="${q.img.src}" data-i="${i}" alt="Photo ${i + 1}" tabindex="0"><input type="checkbox" data-s="${i}" ${q.sel ? "checked" : ""} aria-label="Select photo ${i + 1}"></figure>`).join("")}</div>` : ""}
@@ -536,24 +909,21 @@ export const photo = {
         p
           ? `<div class="editor">
           <div class="preview-col">
-            <div class="canvas-wrap"><canvas id="cv" aria-label="Preview. Drag layers or the photo to move them."></canvas></div>
-            <div class="row between"><span class="hint">Drag the photo or any layer. <b id="dims"></b></span>
-              <span><button type="button" class="b alt" id="reset">Reset</button> <button type="button" class="b alt" id="drop-one">Remove photo</button></span></div>
+            <div class="canvas-wrap"><canvas id="cv" tabindex="0" aria-label="Photo canvas. Drag to move, scroll or pinch to zoom."></canvas></div>
+            <div class="canvas-bar">
+              <button type="button" class="b alt" data-zoom="out" aria-label="Zoom out">−</button>
+              <b id="zoomlabel"></b>
+              <button type="button" class="b alt" data-zoom="in" aria-label="Zoom in">+</button>
+              <button type="button" class="b alt" data-zoom="fit">Fit</button>
+              <span class="grow hint" id="dims"></span>
+              <button type="button" class="b alt" id="reset">Reset</button>
+              <button type="button" class="b alt" id="drop-one">Remove</button>
+            </div>
           </div>
-          <div class="controls">
-            <section class="panel">
-              <div class="tabs" role="tablist">${[["layers", "Overlays"], ["position", "Position"], ["crop", "Crop"], ["adjust", "Adjust"]].map(([k, t]) => `<button type="button" role="tab" data-tab="${k}">${t}</button>`).join("")}</div>
-              <div id="panel"></div>
-            </section>
-            <section class="panel"><h3>Export</h3>
-              <div class="grid">
-                <label>Photos<select id="which"><option value="one">This photo only</option><option value="sel">Ticked photos</option><option value="all">All photos</option></select></label>
-                <label>Format<select id="fmt"><option value="png">PNG</option><option value="jpeg">JPEG / JPG</option></select></label>
-              </div>
-              <label>JPEG quality <output id="qv">95</output><input type="range" id="quality" min="50" max="100" value="95"></label>
-              <button type="button" class="b wide" id="exp">Export</button>
-            </section>
-          </div>
+          <section class="panel controls">
+            <div class="tabs" role="tablist">${TABS.map(([k, t]) => `<button type="button" role="tab" data-tab="${k}">${t}</button>`).join("")}</div>
+            <div id="panel"></div>
+          </section>
         </div>`
           : ""
       }`;
@@ -575,12 +945,28 @@ export const photo = {
     if (!p) return;
 
     bindCanvas($("#cv"));
-    $$("[data-tab]").forEach((b) => (b.onclick = () => ((panel = b.dataset.tab), tabs(), controls())));
-    tabs();
-    controls();
-    draw();
+    $$("[data-tab]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          panel = b.dataset.tab;
+          $("#panel").scrollTop = 0;
+          refreshEditor();
+        }),
+    );
+    refreshEditor();
     document.fonts.ready.then(redraw);
+    $$("[data-zoom]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          if (b.dataset.zoom === "fit") {
+            Object.assign(p, { fit: "contain", zoom: 100, panX: 0, panY: 0 });
+            controls();
+            draw();
+          } else nudgeZoom(b.dataset.zoom === "in" ? 1.15 : 1 / 1.15);
+        }),
+    );
     $("#reset").onclick = () => {
+      if (!confirm("Undo all edits on this photo?")) return;
       Object.assign(p, BASE, { layers: [] });
       selected = null;
       photo.render();
@@ -592,7 +978,5 @@ export const photo = {
       selected = null;
       photo.render();
     };
-    $("#quality").oninput = (e) => ($("#qv").textContent = e.target.value);
-    $("#exp").onclick = (e) => exportPhotos(e.currentTarget);
   },
 };

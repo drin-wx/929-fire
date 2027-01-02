@@ -24,12 +24,13 @@ import {
   me,
   can,
   isSuper,
+  isStaff,
   icon,
   head,
   setting,
 } from "/hub/core.js";
 import { dashboard } from "/hub/dashboard.js";
-import { members, publishSummaries } from "/hub/members.js";
+import { members, youth, publishSummaries, publishYouthSummary } from "/hub/members.js";
 import { audit, logistics, publishCollected } from "/hub/more.js";
 import { documents } from "/hub/studio.js";
 import { photo } from "/hub/photo.js";
@@ -38,7 +39,7 @@ import { account, security, profile, theme } from "/hub/account.js";
 import { users } from "/hub/admin.js";
 import { startChat, stopChat } from "/hub/chat.js";
 
-const PAGES = { dashboard, members, documents, audit, photo, links, logistics, account, security, profile, users };
+const PAGES = { dashboard, members, youth, documents, audit, photo, links, logistics, account, security, profile, users };
 const TITLES = { ...MODULES, users: "User Management" };
 const rail = document.getElementById("rail");
 const scrim = document.getElementById("scrim");
@@ -64,7 +65,18 @@ const FEEDS = {
   },
   roster: { path: () => "hub/roster", when: () => can("members") || can("audit") },
   contrib: { path: () => "hub/contrib", when: () => can("audit"), after: publishCollected },
+  youth: {
+    path: () => "hub/youth",
+    when: () => can("youth"),
+    empty: [],
+    read: (v) =>
+      Object.entries(v || {})
+        .map(([id, m]) => ({ ...m, id }))
+        .sort((a, b) => `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`)),
+    after: publishYouthSummary,
+  },
   statsMembers: { path: () => "hub/stats/members", when: () => can("members") },
+  statsYouth: { path: () => "hub/stats/youth", when: () => can("youth") },
   statsCollected: { path: () => "hub/stats/collected", when: () => can("audit"), empty: null, read: (v) => v },
   documents: { path: () => "hub/documents", when: () => can("documents") },
   logistics: { path: () => "hub/logistics", when: () => can("logistics") },
@@ -79,6 +91,7 @@ const FEEDS = {
         .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)),
   },
   profile: { path: () => `hub/users/${state.user.uid}`, when: () => true, after: identity },
+  notes: { path: () => `hub/notes/${state.user.uid}`, when: () => isStaff() && can("profile") },
   settings: {
     path: () => `hubSettings/${state.user.uid}`,
     when: () => true,
@@ -90,14 +103,18 @@ const FEEDS = {
   hubRoles: { path: () => "hubRoles", when: isSuper },
   hubPerms: { path: () => "hubPerms", when: isSuper },
   hubRequests: { path: () => "hubRequests", when: isSuper },
+  hubDisabled: { path: () => "hubDisabled", when: isSuper },
   directory: { path: () => "hubDirectory", when: () => true },
 };
 const active = {};
+const arrivals = []; // resolves when each feed has delivered its first value
 
 function syncFeeds() {
   for (const [key, feed] of Object.entries(FEEDS)) {
     const wanted = feed.when();
     if (wanted && !active[key]) {
+      let arrived;
+      arrivals.push(new Promise((done) => (arrived = done)));
       active[key] = onValue(
         ref(db, feed.path()),
         (snapshot) => {
@@ -105,10 +122,12 @@ function syncFeeds() {
           state[key] = feed.read ? feed.read(value) : value || {};
           feed.after?.();
           refresh(key);
+          arrived();
         },
         (error) => {
           console.warn(key, error);
           delete active[key];
+          arrived();
         },
       );
     } else if (!wanted && active[key]) {
@@ -155,6 +174,10 @@ function publishDirectory() {
 function render() {
   renderNav();
   identity();
+  $("#page-title").textContent = page ? TITLES[page] : "929 Hub";
+  document.body.dataset.page = page || "";
+  view.className = "";
+  void view.offsetWidth; // restart the page transition
   view.className = "enter";
   if (!page) {
     view.innerHTML = `${head("929 Hub")}<div class="panel"><p>No modules are enabled for this account yet. Please contact the administrator at <a href="mailto:support@929fire.org">support@929fire.org</a>.</p></div>`;
@@ -188,7 +211,7 @@ function permissionsChanged() {
   if (page && visible(page)) {
     renderNav();
     identity();
-    if (page === "dashboard") render();
+    if (page === "dashboard" || page === "profile") render();
   } else {
     if (dlg.open) dlg.close();
     route();
@@ -197,6 +220,7 @@ function permissionsChanged() {
 
 function closeDrawer() {
   document.body.classList.remove("drawer-open");
+  if (mobile.matches) $("#menu").setAttribute("aria-expanded", "false");
   scrim.hidden = true;
 }
 
@@ -204,6 +228,7 @@ function toggleRail() {
   if (mobile.matches) {
     const open = document.body.classList.toggle("drawer-open");
     scrim.hidden = !open;
+    $("#menu").setAttribute("aria-expanded", String(open));
     if (open) $("#nav a")?.focus();
   } else {
     savePref("rail", document.body.classList.toggle("rail-collapsed") ? "1" : "0");
@@ -299,6 +324,7 @@ export async function start(user, role) {
   const tablet = matchMedia("(min-width: 901px) and (max-width: 1180px)").matches;
   if (pref("rail") === "1" || (pref("rail") === null && tablet)) document.body.classList.add("rail-collapsed");
   scrim.onclick = closeDrawer;
+  mobile.addEventListener("change", closeDrawer);
   rail.addEventListener("click", (event) => event.target.closest("a") && closeDrawer());
   document.addEventListener("keydown", (event) => event.key === "Escape" && closeDrawer());
   window.visualViewport?.addEventListener("resize", () =>
@@ -316,6 +342,7 @@ export async function start(user, role) {
 
   await watchAccess();
   if (leaving) return;
+  // "Officer Notes" and other feeds depend on the role, which is now known.
   syncFeeds();
   addEventListener("hashchange", route);
   addEventListener("hub-identity", () => {
@@ -327,6 +354,8 @@ export async function start(user, role) {
   startSession();
   startChatOnce();
   tick();
+  // Let the welcome screen finish once the first records are in.
+  Promise.race([Promise.all(arrivals), new Promise((done) => setTimeout(done, 7000))]).then(() => window.HubSplash?.done());
 
   let lastActivity = Date.now();
   ["pointerdown", "keydown", "scroll", "touchstart"].forEach((type) =>

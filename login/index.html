@@ -8,13 +8,15 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#0c0c0e">
   <link rel="icon" type="image/png" href="/assets/img/logo-192.png">
-  <link rel="apple-touch-icon" href="/assets/img/header-344.png">
+  <link rel="apple-touch-icon" href="/assets/img/logo-192.png">
   <link rel="stylesheet" href="/css/style.css">
   <link rel="stylesheet" href="/css/nav.css">
   <link rel="stylesheet" href="/login/login.css">
+  <link rel="stylesheet" href="/hub/splash.css">
   <script>document.documentElement.classList.add("js");</script>
 </head>
 <body>
+  <script src="/hub/splash.js" data-for="login"></script>
   <div class="topbar">
     <div class="wrap">
       <span class="date-long" id="ph-date">Philippine Standard Time</span>
@@ -73,6 +75,7 @@
                 <button class="toggle-pass" id="toggle-pass" type="button" aria-pressed="false">Show</button>
               </div>
             </div>
+            <p class="forgot-row"><button type="button" class="forgot-link" id="forgot-open" aria-haspopup="dialog">Forgot Password?</button></p>
             <p class="form-msg form-msg--err" id="login-msg" role="alert"></p>
             <button class="btn btn--primary" type="submit">Sign In</button>
           </form>
@@ -97,6 +100,22 @@
       <p class="copyright">© 2026 929 FIRE AND RESCUE VOLUNTEER - RADIO COMMUNICATION INC. All rights reserved.</p>
     </div>
   </footer>
+
+  <dialog class="forgot" id="forgot-dialog" aria-labelledby="forgot-title">
+    <form id="forgot-form" novalidate>
+      <h2 id="forgot-title">Reset password</h2>
+      <p>Enter your registered email address and we will send you a reset link.</p>
+      <div class="field">
+        <label for="forgot-email">Email address</label>
+        <div class="control"><input id="forgot-email" name="email" type="email" autocomplete="email" placeholder="name@929fire.org" required></div>
+      </div>
+      <p class="form-msg" id="forgot-msg" role="status" aria-live="polite"></p>
+      <div class="forgot-actions">
+        <button class="btn btn--primary" type="submit">Submit</button>
+        <button class="btn forgot-close" type="button" id="forgot-close">Close</button>
+      </div>
+    </form>
+  </dialog>
 
   <div class="cookie" id="cookie-banner" role="region" aria-label="Cookie consent" hidden>
     <p class="cookie__text"><strong>We use cookies.</strong> We use cookies to keep this site working and to improve your experience. You can accept or decline them at any time in your browser. Read our <a href="/#cookie-policy">Cookie Policy</a>.</p>

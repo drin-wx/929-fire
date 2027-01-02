@@ -5,12 +5,11 @@ import {
   reauthenticateWithCredential,
   EmailAuthProvider,
   sendPasswordResetEmail,
-  sendEmailVerification,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { MODULES, ROLES } from "/hub/access.js";
 import {
   state, auth, db, ref, set, update, remove, serverTimestamp, $, $$, view, esc, label, savePref, pref, toast, fail,
-  avatar, me, can, isSuper, head, icon, openDialog, setting, SETTINGS, when,
+  avatar, me, can, isSuper, isStaff, head, icon, openDialog, setting, SETTINGS, when,
 } from "/hub/core.js";
 
 const roleName = () => (isSuper() ? "Super Administrator" : ROLES[state.role]);
@@ -35,7 +34,7 @@ function saveSetting(key, value) {
   state.settings = { ...state.settings, [key]: value };
   savePref("settings_" + state.user.uid, JSON.stringify(state.settings));
   theme();
-  set(ref(db, `hubSettings/${state.user.uid}/${key}`), value).catch(fail);
+  set(ref(db, `hubSettings/${state.user.uid}/${key}`), value).then(() => toast("Setting saved."), fail);
 }
 
 const toggle = (key, title, note) =>
@@ -49,7 +48,6 @@ function bindSettings() {
       (input.onchange = () => {
         const key = input.dataset.set;
         saveSetting(key, input.type === "checkbox" ? input.checked : key === "idle" ? Number(input.value) : input.value);
-        toast("Setting saved.");
       }),
   );
 }
@@ -60,7 +58,12 @@ export const account = {
     const desktop = "Notification" in window ? Notification.permission : "unsupported";
     view.innerHTML = `
       ${head("Account Settings", "Your preferences follow your account on every device")}
-      <div class="split">
+      <section class="panel account-summary">
+        ${avatar(me().avatar, me().name, 60)}
+        <div><b>${esc(me().name)}</b><small>${esc(state.user.email)} · ${esc(roleName())}</small></div>
+        <span class="actions">${can("profile") ? '<a class="hub-chip" href="#profile">Edit profile</a>' : ""}${can("security") ? '<a class="hub-chip" href="#security">Password and sessions</a>' : ""}</span>
+      </section>
+      <div class="split settings-grid">
         <section class="panel"><h3>${icon("account")} General</h3>
           ${choose("home", "Start page", "Opens first after you sign in", homes)}
           ${choose("clock24", "Time format", "Philippine Standard Time", [["", "12-hour"], ["1", "24-hour"]])}
@@ -68,6 +71,7 @@ export const account = {
         </section>
         <section class="panel"><h3>${icon("photo")} Interface</h3>
           <label class="switch"><span><b>Accent color</b><small>Buttons, highlights and glow</small></span><input type="color" data-set="accent" value="${esc(setting("accent"))}"></label>
+          <div class="swatches" role="group" aria-label="Accent presets">${["#e11d2e", "#ff6a00", "#d4a100", "#1f9d5c", "#1d6fe1", "#8b3dff"].map((c) => `<button type="button" data-accent="${c}" style="background:${c}" aria-label="Use accent ${c}" aria-pressed="${setting("accent") === c}"></button>`).join("")}</div>
           ${toggle("animations", "Animations", "Transitions and movement")}
           ${toggle("glass", "Glass effects", "Turn off if your device feels slow")}
         </section>
@@ -83,6 +87,14 @@ export const account = {
       </div>
       <button type="button" class="b alt" id="defaults">Restore default settings</button>`;
     bindSettings();
+    $$("[data-accent]", view).forEach(
+      (b) =>
+        (b.onclick = () => {
+          saveSetting("accent", b.dataset.accent);
+          $('[data-set="accent"]').value = b.dataset.accent;
+          $$("[data-accent]", view).forEach((x) => x.setAttribute("aria-pressed", x === b));
+        }),
+    );
     // "12-hour" is stored as an empty string.
     $('[data-set="clock24"]').value = setting("clock24") ? "1" : "";
     $("#allow")?.addEventListener("click", async () => {
@@ -136,7 +148,6 @@ export const security = {
         <section class="panel"><h3>${icon("profile")} Account security</h3>
           <dl class="facts">
             <div><dt>Email</dt><dd>${esc(user.email)}</dd></div>
-            <div><dt>Email confirmed</dt><dd>${user.emailVerified ? "Yes" : 'Not yet <button type="button" class="link" id="verify">Send confirmation</button>'}</dd></div>
             <div><dt>Account created</dt><dd>${esc(when(Date.parse(user.metadata.creationTime))) || "—"}</dd></div>
             <div><dt>Last sign-in</dt><dd>${esc(when(Date.parse(user.metadata.lastSignInTime))) || "—"}</dd></div>
             <div><dt>Sign-in method</dt><dd>Email and password</dd></div>
@@ -174,10 +185,7 @@ export const security = {
       }
     };
     $("#reset").onclick = () =>
-      sendPasswordResetEmail(auth, user.email).then(() => toast("Reset link sent. Check your email."), fail);
-    $("#verify")?.addEventListener("click", () =>
-      sendEmailVerification(user).then(() => toast("Confirmation sent. Check your email."), fail),
-    );
+      sendPasswordResetEmail(auth, user.email).then(() => toast("Check your email and reset your password."), fail);
     $("#others").onclick = () => {
       if (!confirm("Sign out this account on every other device that has the Hub?")) return;
       const changes = { revoke: { at: serverTimestamp(), keep: state.sid } };
@@ -238,12 +246,59 @@ function changeAvatar() {
       await saveProfile({ ...state.profile, avatarUrl: url });
       dialog.close();
       toast("Avatar updated.");
-      profile.render();
+      keepNotes(() => profile.render());
     } catch (error) {
       event.submitter.disabled = false;
       fail(error);
     }
   };
+}
+
+/* Officer notes: stored per account in hub/notes/<uid>, separate from the profile details. */
+let noteDirty = false;
+
+function notesPanel() {
+  if (!isStaff()) return "";
+  return `
+    <form class="panel notes-panel" id="notes-form"><h3>${icon("documents")} Officer Notes</h3>
+      <label>Notes<textarea name="text" rows="7" maxlength="5000" placeholder="Write your notes here…">${esc(state.notes?.text)}</textarea></label>
+      <div class="row between"><small class="hint" id="note-when">${state.notes?.updatedAt ? `Last saved ${esc(when(state.notes.updatedAt))}` : "Saved to your own account."}</small>
+        <button class="b">Save notes</button></div>
+    </form>`;
+}
+
+function bindNotes() {
+  const form = $("#notes-form");
+  if (!form) return;
+  noteDirty = false;
+  form.elements.text.oninput = () => (noteDirty = true);
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const button = $("button", form);
+    button.disabled = true;
+    const data = { text: form.elements.text.value, updatedAt: Date.now() };
+    try {
+      await set(ref(db, `hub/notes/${state.user.uid}`), data);
+      state.notes = data;
+      noteDirty = false;
+      $("#note-when").textContent = `Last saved ${when(data.updatedAt)}`;
+      toast("Notes saved.");
+    } catch (error) {
+      fail(error);
+    }
+    button.disabled = false;
+  };
+}
+
+// Redrawing the profile must not throw away notes that are still being typed.
+function keepNotes(redraw) {
+  const typed = noteDirty ? $("#notes-form")?.elements.text.value : null;
+  redraw();
+  const box = $("#notes-form")?.elements.text;
+  if (typed !== null && box) {
+    box.value = typed;
+    noteDirty = true;
+  }
 }
 
 export const profile = {
@@ -263,7 +318,9 @@ export const profile = {
           <div class="grid">${FIELDS.map(([k, t = "text"]) => `<label>${label(k)}<input name="${k}" type="${t}" value="${esc(r[k])}" maxlength="${k === "username" ? 80 : 120}"></label>`).join("")}</div>
           <div class="row end"><button class="b">Save profile</button></div>
         </form>
-      </div>`;
+      </div>
+      ${notesPanel()}`;
+    bindNotes();
     $("#change").onclick = changeAvatar;
     const form = $("#profile-form");
     form.oninput = () => (dirty = true);
@@ -272,13 +329,17 @@ export const profile = {
       try {
         await saveProfile({ ...Object.fromEntries(new FormData(form)), avatarUrl: state.profile?.avatarUrl ?? user.photoURL ?? "" });
         toast("Profile saved.");
-        profile.render();
+        keepNotes(() => profile.render());
       } catch (error) {
         fail(error);
       }
     };
   },
   refresh(source) {
-    if (source === "profile" && !dirty) profile.render();
+    if (source === "profile" && !dirty) keepNotes(() => profile.render());
+    if (source === "notes" && !noteDirty && $("#notes-form")) {
+      $("#notes-form").elements.text.value = state.notes?.text || "";
+      if (state.notes?.updatedAt) $("#note-when").textContent = `Last saved ${when(state.notes.updatedAt)}`;
+    }
   },
 };

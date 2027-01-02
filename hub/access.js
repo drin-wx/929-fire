@@ -6,7 +6,8 @@ export const ROLES = { admin: "Admin", officer: "Officer", user: "User / Member"
 
 export const MODULES = {
   dashboard: "Dashboard",
-  members: "Members",
+  members: "Regular Members",
+  youth: "Regular Youth",
   documents: "Document Generator",
   audit: "Monthly Contribution",
   photo: "Photo Editor",
@@ -21,6 +22,7 @@ export const MODULES = {
 export const DEFAULTS = {
   dashboard: true,
   members: false,
+  youth: false,
   documents: true,
   audit: false,
   photo: true,

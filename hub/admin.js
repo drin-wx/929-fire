@@ -11,6 +11,7 @@ function accounts() {
     [state.hubRoles, state.hubRequests, state.directory, state.hubPerms].flatMap((o) => Object.keys(o || {})),
   );
   ids.add(SUPER_UID);
+  Object.keys(state.hubDisabled || {}).forEach((uid) => ids.delete(uid));
   return [...ids]
     .map((uid) => {
       const d = state.directory[uid] || {};
@@ -51,6 +52,7 @@ function list() {
           ${avatar(a.avatar, a.name, 42)}<span><b>${esc(a.name)}</b><small>${esc(a.email)}</small></span>${badge(a.role)}</button>`,
       )
       .join("") || '<p class="empty">No accounts match.</p>';
+  removedList();
   $$("#ulist [data-uid]").forEach(
     (b) =>
       (b.onclick = () => {
@@ -64,6 +66,45 @@ function list() {
   );
 }
 
+// Deleting an account removes its access and its Hub records, and blocks it from asking again.
+// The database rules allow this only for the Super Administrator, and never on that account itself.
+async function deleteAccount(a) {
+  if (a.role === "super" || a.uid === SUPER_UID) return;
+  if (!confirm(`Delete the account of ${a.name} (${a.email})?\n\nThis removes its access, profile, notes and settings, and signs it out. Documents and records it created are kept.`)) return;
+  const uid = a.uid;
+  const changes = { [`hubDisabled/${uid}`]: { at: Date.now(), name: a.name.slice(0, 80), email: a.email.slice(0, 200) } };
+  for (const path of ["hubRoles", "hubPerms", "hubRequests", "hubDirectory", "hubSettings", "hubSessions", "hub/users", "hub/notes"])
+    changes[`${path}/${uid}`] = null;
+  try {
+    await update(ref(db), changes);
+    picked = null;
+    draft = null;
+    toast("Account deleted.");
+    list();
+    editor();
+  } catch (error) {
+    fail(error);
+  }
+}
+
+function removedList() {
+  const removed = Object.entries(state.hubDisabled || {});
+  $("#removed").hidden = !removed.length;
+  $("#removed-list").innerHTML = removed
+    .map(
+      ([uid, r]) => `<li><span><b>${esc(r.name || "Account")}</b><small>${esc(r.email || uid)} · deleted ${esc(when(r.at))}</small></span><button type="button" class="b alt" data-restore="${esc(uid)}">Allow again</button></li>`,
+    )
+    .join("");
+  $$("#removed-list [data-restore]").forEach(
+    (b) =>
+      (b.onclick = () =>
+        update(ref(db), { [`hubDisabled/${b.dataset.restore}`]: null }).then(
+          () => toast("This account can request access again."),
+          fail,
+        )),
+  );
+}
+
 function editor() {
   const box = $("#uedit");
   const a = accounts().find((x) => x.uid === picked);
@@ -73,7 +114,7 @@ function editor() {
   }
   const who = `<div class="profile">${avatar(a.avatar, a.name, 64)}<div><h2>${esc(a.name)}</h2><p>${esc(a.email)}</p>${badge(a.role)}</div></div>`;
   if (a.role === "super") {
-    box.innerHTML = `${who}<p class="hint">The Super Administrator always has every module. This account cannot be changed.</p>`;
+    box.innerHTML = `${who}<p class="notice">The Super Administrator always has access to every module. This account cannot be changed.</p>`;
     return;
   }
   if (!draft) {
@@ -96,6 +137,7 @@ function editor() {
           `<label class="switch"><span>${icon(key)}<b>${title}</b></span><input type="checkbox" role="switch" data-perm="${key}" ${draft.perms[key] ? "checked" : ""}></label>`,
       )
       .join("")}</div>
+    <div class="danger-zone"><div><b>Delete account</b><small>Removes this account's access and Hub records.</small></div><button type="button" class="b" id="udelete">Delete account</button></div>
     <div class="save-bar"><span id="dirty">${draft.changed ? "Unsaved changes" : ""}</span><button type="button" class="b" id="usave">Save changes</button></div>`;
   const touch = () => {
     draft.changed = true;
@@ -111,6 +153,7 @@ function editor() {
         editor();
       }),
   );
+  $("#udelete").onclick = () => deleteAccount(a);
   $("#usave").onclick = async (event) => {
     const uid = a.uid;
     const role = draft.role || null;
@@ -145,6 +188,10 @@ export const users = {
             <p class="hint">Only needed if someone is not listed. Copy the UID from Firebase Console › Authentication.</p>
             <form id="uadd" class="row"><input name="uid" required pattern="[A-Za-z0-9]{20,128}" placeholder="User UID" aria-label="User UID"><button class="b alt">Open</button></form>
           </details>
+          <details class="add-account" id="removed" hidden><summary>Deleted accounts</summary>
+            <p class="hint">The sign-in itself can also be erased in Firebase Console › Authentication.</p>
+            <ul class="plain" id="removed-list"></ul>
+          </details>
         </section>
         <section class="panel" id="uedit"></section>
       </div>`;
@@ -152,6 +199,7 @@ export const users = {
     $("#uadd").onsubmit = (event) => {
       event.preventDefault();
       const uid = event.target.elements.uid.value.trim();
+      if (state.hubDisabled?.[uid]) return toast("That account was deleted. Use Allow again first.", "warn");
       // Listed for this visit; it is stored once you save a role.
       state.directory = { ...state.directory, [uid]: state.directory[uid] };
       state.hubPerms = { ...state.hubPerms, [uid]: state.hubPerms[uid] || {} };
@@ -164,7 +212,7 @@ export const users = {
     editor();
   },
   refresh(source) {
-    if (!["hubRoles", "hubPerms", "hubRequests", "directory"].includes(source) || !$("#ulist")) return;
+    if (!["hubRoles", "hubPerms", "hubRequests", "directory", "hubDisabled"].includes(source) || !$("#ulist")) return;
     list();
     if (!draft?.changed) {
       draft = null;

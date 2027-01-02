@@ -39,6 +39,33 @@ const HINTS = {
   fromPosition: "e.g. Operations Officer", fromOrganization: "929 Fire and Rescue Volunteer",
   signatoryName: "Name under the signature", signatoryPosition: "Signatory's position", memberCallsign: "e.g. 929-01",
 };
+// Optional sections of the document body. Anything left empty is left out of the document.
+const BODY_GROUPS = [
+  ["Opening", [["reference", "Reference number"], ["salutation", "Salutation"], ["introduction", "Introduction", "area"]]],
+  ["Event or activity details", [["activity", "Activity / event"], ["eventDate", "Activity date", "date"], ["eventTime", "Time", "time"], ["venue", "Venue"]]],
+  ["Recognition", [["awardee", "Name of recipient / awardee"], ["citation", "Reason for recognition", "area"]]],
+  ["Assignment", [["assignee", "Assigned personnel"], ["effectiveDate", "Effective date", "date"], ["duties", "Duties and responsibilities (one per line)", "area"]]],
+  ["Closing", [["action", "Action requested", "area"], ["closing", "Closing statement", "area"], ["complimentary", "Complimentary close"]]],
+  ["Additional signatories", [["notedName", "Noted by (name)"], ["notedPosition", "Noted by (position)"], ["approvedName", "Approved by (name)"], ["approvedPosition", "Approved by (position)"]]],
+  ["Attachments and copies", [["enclosures", "Enclosures (one per line)", "area"], ["cc", "Copy furnished (one per line)", "area"], ["footnote", "Footnote"]]],
+];
+const BODY_HINTS = {
+  reference: "e.g. 929-2027-001", salutation: "e.g. Dear Sir/Madam:", complimentary: "e.g. Respectfully yours,",
+};
+// Which groups start opened for each document type.
+const OPEN = {
+  "Official Letter": ["Opening", "Closing"],
+  "Certificate of Recognition": ["Recognition"],
+  Memorandum: ["Event or activity details"],
+  "Assignment Order": ["Assignment"],
+  Other: [],
+};
+const NOT_CONTENT = ["id", "type", "date", "size", "orientation", "updatedAt", "body"];
+const plain = (html) => (new DOMParser().parseFromString(html || "", "text/html").body.textContent || "").trim();
+const hasContent = () =>
+  Boolean(plain(doc.body)) || Object.entries(doc).some(([k, v]) => !NOT_CONTENT.includes(k) && String(v ?? "").trim());
+export const docName = (d) => d.title?.trim() || d.subject?.trim() || d.awardee?.trim() || d.activity?.trim() || d.type || "Document";
+
 const SAFE = /^(P|DIV|BR|B|STRONG|I|EM|U|UL|OL|LI|BLOCKQUOTE|SPAN|FONT|H3|H4)$/;
 let doc = null;
 let step = 0;
@@ -74,20 +101,36 @@ const stepper = () => `<ol class="stepper">${["Information", "Document body", "P
 
 const save = () => {
   const { id, ...data } = doc;
-  return set(ref(db, `hub/documents/${id}`), { ...data, updatedAt: Date.now() });
+  const clean = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined));
+  return set(ref(db, `hub/documents/${id}`), { ...clean, updatedAt: Date.now() });
 };
+
+// Records the generated document in Saved documents and tells the user what happened.
+async function record() {
+  const say = (text) => $("#note") && ($("#note").textContent = text);
+  say("Saving…");
+  try {
+    await save();
+    say("Saved to Saved documents ✓");
+    return true;
+  } catch (error) {
+    say("Not saved. Check your connection and press Save.");
+    fail(error);
+    return false;
+  }
+}
 
 function savedList() {
   if (!$("#doclist")) return;
   const q = search.toLowerCase();
   const found = Object.entries(state.documents)
-    .filter(([, d]) => `${d.title} ${d.type} ${d.subject} ${d.toName}`.toLowerCase().includes(q))
+    .filter(([, d]) => `${docName(d)} ${d.type} ${d.subject} ${d.toName} ${d.awardee || ""} ${d.reference || ""}`.toLowerCase().includes(q))
     .sort((a, b) => b[1].updatedAt - a[1].updatedAt);
   $("#doclist").innerHTML = found.length
     ? `<div class="doc-grid">${found
         .map(
-          ([id, d]) => `<article class="doc-card"><span class="pill pill-grey">${esc(d.type)}</span><b>${esc(d.title)}</b>
-            <small>${esc(d.date)} · saved ${esc(when(d.updatedAt))}</small>
+          ([id, d]) => `<article class="doc-card"><span class="pill pill-grey">${esc(d.type)}</span><b>${esc(docName(d))}</b>
+            <small>${esc(d.date || "No date")} · saved ${esc(when(d.updatedAt))}</small>
             <div class="row"><button type="button" class="b alt" data-o="${esc(id)}">Open</button>${isStaff() ? `<button type="button" class="b" data-r="${esc(id)}">Delete</button>` : ""}</div></article>`,
         )
         .join("")}</div>`
@@ -135,17 +178,16 @@ function home() {
 /* ---------- Step 1 ---------- */
 function field(k) {
   const name = label(k.replace(/^(to|from)(?=[A-Z])/, ""));
-  const required = ["date", "title"].includes(k);
   const control =
     k === "type"
       ? `<select name="type">${Object.keys(TYPES).map((t) => `<option ${t === doc.type ? "selected" : ""}>${t}</option>`).join("")}</select>`
-      : `<input name="${k}" type="${k === "date" ? "date" : "text"}" value="${esc(doc[k])}" placeholder="${HINTS[k] || ""}" ${required ? "required" : ""} maxlength="200">`;
-  return `<label class="${["title", "subject"].includes(k) ? "wide" : ""}">${name}${required ? " <em>required</em>" : ""}${control}</label>`;
+      : `<input name="${k}" type="${k === "date" ? "date" : "text"}" value="${esc(doc[k])}" placeholder="${HINTS[k] || ""}" maxlength="200">`;
+  return `<label class="${["title", "subject"].includes(k) ? "wide" : ""}">${name}${control}</label>`;
 }
 
 function stepInfo() {
   return `
-    <div class="banner">${ART.info}<div><h2>Document information</h2><p>Only the date and title are required. Empty fields are left out of the document.</p></div></div>
+    <div class="banner">${ART.info}<div><h2>Document information</h2><p>Fill in only what applies. At least one field or body text is needed, and empty fields are left out.</p></div></div>
     <form id="docform" novalidate>
       <div class="doc-fields">${GROUPS.map(([title, symbol, keys]) => `<fieldset class="panel"><legend>${icon(symbol)} ${title}</legend><div class="grid roomy">${keys.map(field).join("")}</div></fieldset>`).join("")}</div>
       <div class="row end"><button class="b big">Next: Document body</button></div>
@@ -163,27 +205,58 @@ const TOOLS = [
   ["undo", "M8 7L4 11l4 4M4 11h10a6 6 0 010 12", "Undo"], ["redo", "M16 7l4 4-4 4M20 11H10a6 6 0 000 12", "Redo"],
 ];
 
+function bodyField([k, name, kind]) {
+  const value = esc(doc[k]);
+  return kind === "area"
+    ? `<label class="wide">${name}<textarea name="${k}" rows="3" maxlength="3000">${value}</textarea></label>`
+    : `<label>${name}<input name="${k}" type="${kind || "text"}" value="${value}" placeholder="${BODY_HINTS[k] || ""}" maxlength="200"></label>`;
+}
+
 function stepBody() {
   return `
-    <div class="banner">${ART.write}<div><h2>${esc(doc.title || doc.type)}</h2><p>Write the main text. The date, recipient, subject and signatory are added for you.</p></div></div>
+    <div class="banner">${ART.write}<div><h2>${esc(docName(doc))}</h2><p>Write the main text and open any optional section you need. The date, recipient, subject and signatory are added for you.</p></div></div>
     <section class="panel composer">
       <div class="row between"><div id="tools" role="toolbar" aria-label="Formatting">${TOOLS.map((t) => (t ? `<button type="button" data-c="${t[0]}" title="${t[2]}" aria-label="${t[2]}">${t[1].startsWith("<") ? t[1] : `<svg class="i" viewBox="0 0 24 24"><path d="${t[1]}"/></svg>`}</button>` : "<span></span>")).join("")}</div>
         <button type="button" class="b alt" id="starter">Insert ${esc(doc.type)} outline</button></div>
       <div class="paper-wrap"><div id="body" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Document body" data-placeholder="Start typing here…">${clean(doc.body)}</div></div>
       <p class="hint" id="count"></p>
     </section>
+    <form id="bodyform" class="body-sections" novalidate>
+      <h3>Optional sections</h3>
+      ${BODY_GROUPS.map(([title, fields]) => {
+        const filled = fields.some(([k]) => String(doc[k] || "").trim());
+        return `<details class="panel" ${filled || OPEN[doc.type]?.includes(title) ? "open" : ""}><summary>${title}</summary><div class="grid roomy">${fields.map(bodyField).join("")}</div></details>`;
+      }).join("")}
+    </form>
     <div class="row between"><button type="button" class="b alt big" data-step="0">Back</button><button type="button" class="b big" data-step="2">Next: Preview</button></div>`;
 }
 
 /* ---------- Step 3 ---------- */
 const party = (k) => [doc[k + "Name"], doc[k + "Position"], doc[k + "Organization"]].filter(Boolean).map(esc).join("<br>");
 
+const longDate = (value) =>
+  value ? new Date(value + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : "";
+const clockTime = (value) => {
+  const m = /^(\d\d):(\d\d)/.exec(value || "");
+  return m ? `${((+m[1] + 11) % 12) + 1}:${m[2]} ${+m[1] < 12 ? "AM" : "PM"}` : "";
+};
+const lines = (value) => String(value || "").split("\n").map((l) => l.trim()).filter(Boolean);
+const paragraphs = (value, style = "") => lines(value).map((l) => `<p${style}>${esc(l)}</p>`).join("");
+const listOf = (title, value, tag = "ul") =>
+  lines(value).length ? `<p><b>${title}</b></p><${tag}>${lines(value).map((l) => `<li>${esc(l)}</li>`).join("")}</${tag}>` : "";
+const signature = (name, position, lead = "") =>
+  name || position ? `<p class="sign">${lead ? `${lead}<br><br>` : ""}<b>${esc(name)}</b><br>${esc(position)}</p>` : "";
+
 function content() {
   const t = document.createElement("div");
-  const date = doc.date && new Date(doc.date).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-  t.innerHTML = `${date ? `<p>${esc(date)}</p>` : ""}<h3 style="text-align:center">${esc(doc.title)}</h3>${party("to") ? `<p><b>To:</b><br>${party("to")}</p>` : ""}${party("from") ? `<p><b>From:</b><br>${party("from")}</p>` : ""}${doc.subject ? `<p><b>Subject: ${esc(doc.subject)}</b></p>` : ""}`;
+  const center = doc.type === "Certificate of Recognition" ? ' style="text-align:center"' : "";
+  const details = [
+    ["Activity", doc.activity], ["Date", longDate(doc.eventDate)], ["Time", clockTime(doc.eventTime)], ["Venue", doc.venue],
+    ["Assigned personnel", doc.assignee], ["Effective date", longDate(doc.effectiveDate)],
+  ].filter(([, v]) => v);
+  t.innerHTML = `${doc.reference ? `<p>Ref. No.: ${esc(doc.reference)}</p>` : ""}${doc.date ? `<p>${esc(longDate(doc.date))}</p>` : ""}${doc.title ? `<h3 style="text-align:center">${esc(doc.title)}</h3>` : ""}${party("to") ? `<p><b>To:</b><br>${party("to")}</p>` : ""}${party("from") ? `<p><b>From:</b><br>${party("from")}</p>` : ""}${doc.subject ? `<p><b>Subject: ${esc(doc.subject)}</b></p>` : ""}${paragraphs(doc.salutation)}${paragraphs(doc.introduction, center)}${doc.awardee ? `<p class="awardee">${esc(doc.awardee)}</p>` : ""}${paragraphs(doc.citation, center)}`;
   const body = document.createElement("div");
-  body.innerHTML = clean(doc.body);
+  body.innerHTML = plain(doc.body) ? clean(doc.body) : "";
   let line;
   for (const n of [...body.childNodes]) {
     if (/^(DIV|P|UL|OL|BLOCKQUOTE|H3|H4)$/.test(n.nodeName)) {
@@ -196,7 +269,7 @@ function content() {
   }
   t.insertAdjacentHTML(
     "beforeend",
-    `${doc.signatoryName || doc.signatoryPosition ? `<p class="sign"><b>${esc(doc.signatoryName)}</b><br>${esc(doc.signatoryPosition)}</p>` : ""}${doc.memberCallsign ? `<p>Member Callsign: ${esc(doc.memberCallsign)}</p>` : ""}<p class="gen">Generated with 929 Hub.<br>This document is generated online.</p>`,
+    `${details.length ? `<ul class="doc-details">${details.map(([k, v]) => `<li><b>${k}:</b> ${esc(v)}</li>`).join("")}</ul>` : ""}${listOf("Duties and responsibilities:", doc.duties, "ol")}${paragraphs(doc.action)}${paragraphs(doc.closing, center)}${doc.complimentary ? `<p>${esc(doc.complimentary)}</p>` : ""}${signature(doc.signatoryName, doc.signatoryPosition)}${doc.memberCallsign ? `<p>Member Callsign: ${esc(doc.memberCallsign)}</p>` : ""}${signature(doc.notedName, doc.notedPosition, "Noted by:")}${signature(doc.approvedName, doc.approvedPosition, "Approved by:")}${listOf("Enclosures:", doc.enclosures)}${listOf("Copy furnished:", doc.cc)}${doc.footnote ? `<p><small>${esc(doc.footnote)}</small></p>` : ""}<p class="gen">Generated with 929 Hub.<br>This document is generated online.</p>`,
   );
   return [...t.children];
 }
@@ -304,7 +377,7 @@ async function exportAs(kind) {
     throw new Error("The export tool did not load. Check your connection and reload the page.");
   const [w, h] = dims();
   const pics = await shots();
-  const name = (doc.title || "document").replace(/[^\p{L}\p{N}-]+/gu, "_");
+  const name = docName(doc).replace(/[^\p{L}\p{N}-]+/gu, "_");
   if (kind === "png") {
     for (const [i, c] of pics.entries()) {
       download(c.toDataURL("image/png"), `${name}-${i + 1}.png`);
@@ -363,25 +436,21 @@ function stepPreview() {
 }
 
 function bindPreview() {
-  $("#size").onchange = (e) => ((doc.size = e.target.value), draw());
-  $("#ori").onchange = (e) => ((doc.orientation = e.target.value), draw());
+  $("#size").onchange = (e) => ((doc.size = e.target.value), draw(), record());
+  $("#ori").onchange = (e) => ((doc.orientation = e.target.value), draw(), record());
   draw();
+  record(); // generating a document always records it in Saved documents
   const image = new Image();
   image.src = HEADER;
   image.onerror = () => ($("#note").textContent = "The header image (document-header.png) could not be loaded.");
   $("#print").onclick = async () => {
     await Promise.all($$("#pages img").map((i) => i.decode().catch(() => {})));
     window.print();
+    record();
   };
   $("#save").onclick = async (e) => {
     e.target.disabled = true;
-    try {
-      await save();
-      $("#note").textContent = "Saved ✓";
-    } catch (error) {
-      $("#note").textContent = "Not saved.";
-      fail(error);
-    }
+    await record();
     e.target.disabled = false;
   };
   $$("[data-x]").forEach(
@@ -391,8 +460,7 @@ function bindPreview() {
         $("#note").textContent = "Preparing your download…";
         try {
           await exportAs(b.dataset.x);
-          $("#note").textContent = "Downloaded ✓";
-          save().catch((error) => console.warn(error));
+          if (await record()) $("#note").textContent = "Downloaded and saved ✓";
         } catch (error) {
           console.error(error);
           if ($("#note")) $("#note").textContent = "Download failed: " + error.message;
@@ -405,18 +473,16 @@ function bindPreview() {
 
 // Keeps what has been typed when moving between steps.
 function collect() {
-  const form = $("#docform");
-  if (form) Object.assign(doc, Object.fromEntries(new FormData(form)));
+  for (const form of [$("#docform"), $("#bodyform")]) if (form) Object.assign(doc, Object.fromEntries(new FormData(form)));
   if ($("#body")) doc.body = clean($("#body").innerHTML);
 }
 
 function go(next) {
   collect();
-  if (next > 0 && (!doc.date || !doc.title?.trim())) {
-    step = 0;
+  if (next === 2 && !hasContent()) {
+    step = 1;
     show();
-    toast("Enter the date and title first.", "warn");
-    $(`[name="${doc.date ? "title" : "date"}"]`).focus();
+    toast("Fill in at least one field or write some text before generating.", "warn");
     return;
   }
   step = next;
@@ -431,6 +497,7 @@ function show() {
   $("#all").onclick = home;
   $$("[data-step]").forEach((b) => (b.onclick = () => go(+b.dataset.step)));
   if (step === 0) {
+    $("#docform").oninput = collect;
     $("#docform").onsubmit = (e) => {
       e.preventDefault();
       go(1);
@@ -443,6 +510,8 @@ function show() {
       doc.body = clean(body.innerHTML);
     };
     body.oninput = count;
+    $("#bodyform").oninput = collect;
+    $("#bodyform").onsubmit = (e) => e.preventDefault();
     count();
     $$("[data-c]").forEach((b) => {
       b.onmousedown = (e) => e.preventDefault();

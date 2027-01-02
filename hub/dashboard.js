@@ -1,17 +1,31 @@
 import { MODULES } from "/hub/access.js";
-import { state, $, view, esc, label, avatar, me, can, icon, card, when, peso, typing } from "/hub/core.js";
+import { state, $, view, esc, avatar, me, can, icon, card, when, peso, typing } from "/hub/core.js";
 import { donut, bars, COLORS } from "/hub/charts.js";
 import { memberStats, memberCards, showProfile } from "/hub/members.js";
+import { docName } from "/hub/studio.js";
 
 const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+const NOTES = {
+  members: "Records and directory",
+  youth: "Youth records",
+  documents: "Letters and certificates",
+  audit: "Dues and collections",
+  photo: "Edit and add overlays",
+  links: "Create short links",
+  logistics: "Equipment and supplies",
+  account: "Your preferences",
+  security: "Password and sessions",
+  profile: "Your details",
+};
 let term = "";
 
 const panel = (title, body, extra = "") => `<section class="panel ${extra}"><h3>${title}</h3>${body}</section>`;
+const statsOf = (kind, stored) => (state[kind].length ? memberStats(state[kind]) : stored);
 
 function analytics() {
   const out = [];
   if (can("members")) {
-    const s = state.members.length ? memberStats(state.members) : state.statsMembers;
+    const s = statsOf("members", state.statsMembers);
     const other = Math.max((s.total || 0) - (s.active || 0) - (s.attention || 0), 0);
     out.push(
       panel(
@@ -67,12 +81,19 @@ function analytics() {
 function body() {
   const stats = [];
   if (can("members")) {
-    const s = state.members.length ? memberStats(state.members) : state.statsMembers;
+    const s = statsOf("members", state.statsMembers);
     stats.push(
       card("Total Members", s.total ?? "—", "", "members"),
       card("Active Members", s.active ?? "—", "green", "check"),
       card("Call of Attention", s.attention ?? "—", "amber", "security"),
       card("Total Officers", s.officers ?? "—", "", "user"),
+    );
+  }
+  if (can("youth")) {
+    const s = statsOf("youth", state.statsYouth);
+    stats.push(
+      card("Total Youth Members", s.total ?? "—", "", "youth"),
+      card("Active Youth Members", s.active ?? "—", "green", "youth"),
     );
   }
   if (can("audit")) stats.push(card("Contributions Collected", state.statsCollected == null ? "—" : peso(state.statsCollected), "green", "audit"));
@@ -84,24 +105,22 @@ function body() {
     : null;
   const tiles = Object.entries(MODULES)
     .filter(([key]) => key !== "dashboard" && can(key))
-    .map(([key, title]) => `<a href="#${key}">${icon(key)}<span>${title}</span></a>`)
+    .map(([key, title]) => `<a href="#${key}">${icon(key)}<span><b>${title}</b><small>${NOTES[key] || ""}</small></span></a>`)
     .join("");
   return `
+    ${panel("Quick access", `<div class="tiles quick">${tiles || '<p class="empty">No other modules enabled.</p>'}</div>`)}
     ${stats.length ? `<div class="stats">${stats.join("")}</div>` : ""}
     <div class="charts">${analytics()}</div>
-    <div class="split">
-      ${panel("Quick access", `<div class="tiles">${tiles || '<p class="empty">No other modules enabled.</p>'}</div>`)}
-      ${
-        recent
-          ? panel(
-              "Recent documents",
-              recent.length
-                ? `<ul class="plain">${recent.map((d) => `<li>${icon("documents")}<span><b>${esc(d.title)}</b><small>${esc(d.type)} · ${esc(when(d.updatedAt))}</small></span></li>`).join("")}</ul>`
-                : '<p class="empty">No saved documents yet.</p>',
-            )
-          : ""
-      }
-    </div>`;
+    ${
+      recent
+        ? panel(
+            "Recent documents",
+            recent.length
+              ? `<ul class="plain">${recent.map((d) => `<li>${icon("documents")}<span><b>${esc(docName(d))}</b><small>${esc(d.type)} · ${esc(when(d.updatedAt))}</small></span></li>`).join("")}</ul>`
+              : '<p class="empty">No saved documents yet.</p>',
+          )
+        : ""
+    }`;
 }
 
 function results() {
@@ -112,22 +131,39 @@ function results() {
     .filter(([key, title]) => can(key) && title.toLowerCase().includes(q))
     .map(([key, title]) => `<a class="hub-chip" href="#${key}">${title}</a>`)
     .join("");
-  const people = can("members")
-    ? state.members.filter((m) => Object.values(m).join(" ").toLowerCase().includes(q)).slice(0, 12)
-    : [];
-  box.innerHTML = `<div class="panel">${modules}${people.length ? memberCards(people) : ""}${modules || people.length ? "" : '<p class="empty">Nothing matched.</p>'}</div>`;
-  box.querySelectorAll("[data-profile]").forEach((b) => (b.onclick = () => showProfile(b.dataset.profile)));
+  const search = (kind) =>
+    can(kind)
+      ? state[kind]
+          .filter((m) => Object.entries(m).filter(([k]) => k !== "avatarUrl" && k !== "id").map(([, v]) => v).join(" ").toLowerCase().includes(q))
+          .slice(0, 12)
+      : [];
+  const people = search("members");
+  const young = search("youth");
+  box.innerHTML = `<div class="panel">${modules}${people.length ? memberCards(people) : ""}${young.length ? `<h4>Regular Youth</h4>${memberCards(young, "youth")}` : ""}${modules || people.length || young.length ? "" : '<p class="empty">Nothing matched.</p>'}</div>`;
+  box.querySelectorAll("[data-profile]").forEach((b) => (b.onclick = () => showProfile(b.dataset.profile, b.dataset.kind)));
 }
+
+// The position comes from Profile Information; it is never set here.
+const position = () => {
+  const value = String(state.profile?.position || "").trim();
+  return value
+    ? `<span class="who-position">${esc(value)}</span>`
+    : `<span class="who-position unset">Position not set${can("profile") ? ' · <a href="#profile">add it in Profile Information</a>' : ""}</span>`;
+};
+
+const who = () => {
+  const mine = me();
+  return `${avatar(mine.avatar, mine.name, 76)}<div><small>Welcome back</small><h1>${esc(mine.name)}</h1>${position()}<p>929 Fire Rescue Volunteer</p></div>`;
+};
 
 export const dashboard = {
   render() {
-    const mine = me();
     view.innerHTML = `
       <section class="hub-hero">
-        <div class="who">${avatar(mine.avatar, mine.name, 68)}<div><small>Welcome back</small><h1>${esc(mine.name)}</h1><p>929 Fire and Rescue Volunteer – Radio Communication Inc.</p></div></div>
+        <div class="who" id="who">${who()}</div>
         <div class="bigclock" id="bigclock"></div>
       </section>
-      <input id="q" class="search" type="search" placeholder="Search ${can("members") ? "members or features" : "features"}" aria-label="Search" value="${esc(term)}">
+      <input id="q" class="search" type="search" placeholder="Search ${can("members") || can("youth") ? "members or features" : "features"}" aria-label="Search" value="${esc(term)}">
       <div id="res"></div>
       <div id="dash">${body()}</div>`;
     $("#q").oninput = (event) => {
@@ -136,8 +172,9 @@ export const dashboard = {
     };
     results();
   },
-  refresh() {
+  refresh(source) {
     if (!$("#dash")) return this.render();
+    if (source === "profile") $("#who").innerHTML = who();
     $("#dash").innerHTML = body();
     if (!typing()) results();
   },

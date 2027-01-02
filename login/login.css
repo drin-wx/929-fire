@@ -25,3 +25,21 @@
   .auth-intro ul { display: none; }
   .auth-intro h1 { font-size: clamp(1.9rem, 8vw, 2.6rem); }
 }
+
+/* Forgot password */
+.forgot-row { margin: -8px 0 8px; text-align: right; }
+.forgot-link { background: none; border: 0; padding: 8px 2px; color: var(--red-700); font-weight: 700; font-size: .88rem; text-decoration: underline; cursor: pointer; }
+.forgot { width: min(420px, calc(100vw - 28px)); max-height: calc(100dvh - 28px); box-sizing: border-box; padding: clamp(22px, 5vw, 32px); border: 0; border-top: 6px solid var(--red); border-radius: 22px; background: #fff; color: var(--text); box-shadow: 0 40px 90px -30px rgba(0,0,0,.8); }
+.forgot::backdrop { background: rgba(6,6,8,.72); backdrop-filter: blur(4px); }
+.forgot[open] { animation: forgot-in .25s ease; }
+@keyframes forgot-in { from { opacity: 0; transform: translateY(14px) scale(.98); } }
+.forgot h2 { font-size: 1.35rem; margin: 0 0 8px; }
+.forgot p { color: var(--muted); font-size: .9rem; margin: 0 0 16px; }
+.forgot .field input { padding-right: 18px; }
+.forgot .form-msg { margin: 0 0 14px; }
+.forgot .form-msg--ok { background: #e7f7ee; color: #0f6b3c; border-left: 4px solid #1f9d5c; }
+.forgot-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.forgot-actions .btn { flex: 1 1 130px; justify-content: center; }
+.forgot-actions .btn--primary { color: #fff; }
+.forgot-actions .btn--primary:disabled { opacity: .6; cursor: not-allowed; }
+.forgot-close { background: #ecebe8; color: var(--text); }

@@ -5,6 +5,7 @@ import {
   signInWithEmailAndPassword,
   onAuthStateChanged,
   signOut,
+  sendPasswordResetEmail,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   getDatabase,
@@ -15,6 +16,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
 export const auth = getAuth(app);
+export const resetPassword = (email) => sendPasswordResetEmail(auth, email.trim());
 export const db = DATABASE_URL ? getDatabase(app, DATABASE_URL) : getDatabase(app);
 
 const KEY = "929_login_at";
@@ -39,6 +41,15 @@ export async function roleOf(user) {
   if (roleFor(user.uid)) return roleFor(user.uid);
   return roleFor(user.uid, (await get(ref(db, `hubRoles/${user.uid}`))).val());
 }
+
+// True when the Super Administrator has removed this account.
+export const isRemoved = async (user) => {
+  try {
+    return (await get(ref(db, `hubDisabled/${user.uid}`))).exists();
+  } catch {
+    return false;
+  }
+};
 
 // Lets the Super Administrator see who is waiting for access.
 export const requestAccess = (user) =>
